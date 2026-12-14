@@ -1,0 +1,428 @@
+import type {
+  CohortStatus,
+  HotlinePreviewMessage,
+  Institution,
+  InternRecord,
+  SurveySnapshot,
+} from '../types/cohort'
+import type { ParsedCohortResult } from './parser'
+import { normalizeSingaporePhone } from './phone'
+import { buildTelegramDeepLink, generateDeterministicToken } from './token'
+
+interface SampleSeed {
+  fullName: string
+  phone: string
+  institution: Institution
+  institutionDetail: string
+  department: string
+  cohortYear: string
+  status: CohortStatus
+  telegramUsername?: string
+  linkedAt?: string
+  survey?: SurveySnapshot
+  hotlineMessages?: HotlinePreviewMessage[]
+}
+
+const SAMPLE_SEEDS: SampleSeed[] = [
+  {
+    fullName: 'Aisha Binte Rahman',
+    phone: '+65 9142 3810',
+    institution: 'Polytechnic',
+    institutionDetail: 'Ngee Ann Polytechnic',
+    department: 'Digital & AI',
+    cohortYear: '2025 S2',
+    status: 'survey_completed',
+    telegramUsername: '@aisharahman',
+    linkedAt: '2026-12-10 09:14',
+    survey: {
+      educationStatus: 'Final-Year Diploma Student',
+      graduationTimeline: 'Apr 2027',
+      preferredDepartment: 'Digital & AI',
+      roleInterest: 'Full-Time',
+    },
+  },
+  {
+    fullName: 'Marcus Tan Wei Jie',
+    phone: '+65 9821 4409',
+    institution: 'JC',
+    institutionDetail: 'Raffles Institution (JC)',
+    department: 'Engineering',
+    cohortYear: '2025 S1',
+    status: 'hotline_request',
+    telegramUsername: '@marcustanwj',
+    linkedAt: '2026-12-11 14:32',
+    survey: {
+      educationStatus: 'Completing National Service (NSF)',
+      graduationTimeline: 'ORD Nov 2027',
+      preferredDepartment: 'Engineering',
+      roleInterest: 'Returning Internship',
+    },
+    hotlineMessages: [
+      {
+        id: 'm1',
+        sender: 'intern',
+        text: 'Hi HR! I ORD in November next year — am I eligible to apply for a 6-month pre-university internship before matriculation?',
+        timestamp: '10:24 AM',
+      },
+      {
+        id: 'm2',
+        sender: 'hr',
+        text: 'Welcome back Marcus! Let us check the upcoming intake schedule for Engineering and get back to you shortly.',
+        timestamp: '10:31 AM',
+      },
+      {
+        id: 'm3',
+        sender: 'intern',
+        text: 'Thanks so much! Also wondering if my previous supervisor can be listed as a reference.',
+        timestamp: '10:35 AM',
+      },
+    ],
+  },
+  {
+    fullName: 'Priya Nair',
+    phone: '+65 8712 6521',
+    institution: 'Polytechnic',
+    institutionDetail: 'Singapore Polytechnic',
+    department: 'Data Analytics',
+    cohortYear: '2025 S2',
+    status: 'survey_completed',
+    telegramUsername: '@priyanair_sg',
+    linkedAt: '2026-12-09 18:05',
+    survey: {
+      educationStatus: 'University Undergraduate (Year 1)',
+      graduationTimeline: 'May 2029',
+      preferredDepartment: 'Data Analytics',
+      roleInterest: 'Returning Internship',
+    },
+  },
+  {
+    fullName: 'Darren Lim Jun Hao',
+    phone: '+65 9304 1187',
+    institution: 'ITE',
+    institutionDetail: 'ITE College Central',
+    department: 'Operations',
+    cohortYear: '2024 S2',
+    status: 'hotline_request',
+    telegramUsername: '@darrenlimjh',
+    linkedAt: '2026-12-12 11:20',
+    hotlineMessages: [
+      {
+        id: 'd1',
+        sender: 'intern',
+        text: 'Hello, I just finished my Higher Nitec in Mechatronics. Are there full-time technician roles open for Q1?',
+        timestamp: 'Yesterday, 4:12 PM',
+      },
+    ],
+  },
+  {
+    fullName: 'Chloe Ng Xin Yi',
+    phone: '+65 8456 9023',
+    institution: 'JC',
+    institutionDetail: 'Victoria Junior College',
+    department: 'People & Culture',
+    cohortYear: '2025 S1',
+    status: 'survey_completed',
+    telegramUsername: '@chloengxy',
+    linkedAt: '2026-12-08 16:40',
+    survey: {
+      educationStatus: 'Awaiting University Matriculation',
+      graduationTimeline: 'Aug 2027',
+      preferredDepartment: 'People & Culture',
+      roleInterest: 'Returning Internship',
+    },
+  },
+  {
+    fullName: 'Muhammad Irfan Bin Rosli',
+    phone: '+65 9611 7742',
+    institution: 'ITE',
+    institutionDetail: 'ITE College East',
+    department: 'Engineering',
+    cohortYear: '2025 S1',
+    status: 'linked',
+    telegramUsername: '@irfanrosli',
+    linkedAt: '2026-12-13 08:50',
+  },
+  {
+    fullName: 'Rachel Goh Hui Min',
+    phone: '+65 8290 5318',
+    institution: 'Polytechnic',
+    institutionDetail: 'Temasek Polytechnic',
+    department: 'Product Design',
+    cohortYear: '2025 S2',
+    status: 'survey_completed',
+    telegramUsername: '@rachelghm',
+    linkedAt: '2026-12-10 13:15',
+    survey: {
+      educationStatus: 'Graduating Diploma Student',
+      graduationTimeline: 'May 2027',
+      preferredDepartment: 'Product Design',
+      roleInterest: 'Full-Time',
+    },
+  },
+  {
+    fullName: 'Ethan Chua Kai Wen',
+    phone: '+65 9488 2195',
+    institution: 'Polytechnic',
+    institutionDetail: 'Nanyang Polytechnic',
+    department: 'Cybersecurity',
+    cohortYear: '2024 S2',
+    status: 'hotline_request',
+    telegramUsername: '@ethanchuakw',
+    linkedAt: '2026-12-13 19:02',
+    survey: {
+      educationStatus: 'Completing National Service (NSF)',
+      graduationTimeline: 'ORD Aug 2027',
+      preferredDepartment: 'Cybersecurity',
+      roleInterest: 'Full-Time',
+    },
+    hotlineMessages: [
+      {
+        id: 'e1',
+        sender: 'intern',
+        text: 'Hi team, I completed the questionnaire! Could I ask whether the Cybersecurity team sponsors part-time degree pathways?',
+        timestamp: 'Today, 9:05 AM',
+      },
+    ],
+  },
+  {
+    fullName: 'Siti Nurhaliza Binte Aziz',
+    phone: '+65 8834 6102',
+    institution: 'ITE',
+    institutionDetail: 'ITE College West',
+    department: 'Operations',
+    cohortYear: '2025 S2',
+    status: 'survey_completed',
+    telegramUsername: '@sitinuraziz',
+    linkedAt: '2026-12-11 10:12',
+    survey: {
+      educationStatus: 'Higher Nitec Final Year',
+      graduationTimeline: 'Mar 2027',
+      preferredDepartment: 'Operations',
+      roleInterest: 'Full-Time',
+    },
+  },
+  {
+    fullName: 'Ryan Koh Zhen Yu',
+    phone: '+65 9752 8044',
+    institution: 'JC',
+    institutionDetail: 'Hwa Chong Institution (JC)',
+    department: 'Data Analytics',
+    cohortYear: '2025 S1',
+    status: 'linked',
+    telegramUsername: '@ryankohzy',
+    linkedAt: '2026-12-12 21:18',
+  },
+  {
+    fullName: 'Kavitha Subramaniam',
+    phone: '+65 8129 4476',
+    institution: 'Polytechnic',
+    institutionDetail: 'Republic Polytechnic',
+    department: 'People & Culture',
+    cohortYear: '2025 S1',
+    status: 'survey_completed',
+    telegramUsername: '@kavithasubra',
+    linkedAt: '2026-12-09 15:44',
+    survey: {
+      educationStatus: 'Diploma Graduate',
+      graduationTimeline: 'Available Now',
+      preferredDepartment: 'People & Culture',
+      roleInterest: 'Full-Time',
+    },
+  },
+  {
+    fullName: 'Lucas Ong Ming Xuan',
+    phone: '+65 9231 5980',
+    institution: 'Polytechnic',
+    institutionDetail: 'Ngee Ann Polytechnic',
+    department: 'Engineering',
+    cohortYear: '2025 S2',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Hannah Teo Shu Qi',
+    phone: '+65 8640 3319',
+    institution: 'JC',
+    institutionDetail: 'National Junior College',
+    department: 'Digital & AI',
+    cohortYear: '2024 S2',
+    status: 'survey_completed',
+    telegramUsername: '@hannahteosq',
+    linkedAt: '2026-12-10 11:28',
+    survey: {
+      educationStatus: 'University Undergraduate (Year 2)',
+      graduationTimeline: 'May 2028',
+      preferredDepartment: 'Digital & AI',
+      roleInterest: 'Returning Internship',
+    },
+  },
+  {
+    fullName: 'Daniel Yap Jia Ming',
+    phone: '+65 9507 1832',
+    institution: 'ITE',
+    institutionDetail: 'ITE College Central',
+    department: 'Engineering',
+    cohortYear: '2025 S1',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Nurul Huda Binte Salleh',
+    phone: '+65 8913 2247',
+    institution: 'Polytechnic',
+    institutionDetail: 'Temasek Polytechnic',
+    department: 'Operations',
+    cohortYear: '2025 S2',
+    status: 'linked',
+    telegramUsername: '@nurulhudas',
+    linkedAt: '2026-12-13 14:10',
+  },
+  {
+    fullName: 'Joshua Sim En Rui',
+    phone: '+65 9180 7653',
+    institution: 'JC',
+    institutionDetail: 'Anglo-Chinese Junior College',
+    department: 'Product Design',
+    cohortYear: '2025 S1',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Mei Ling Wong',
+    phone: '+65 8375 9411',
+    institution: 'Polytechnic',
+    institutionDetail: 'Singapore Polytechnic',
+    department: 'Cybersecurity',
+    cohortYear: '2025 S2',
+    status: 'survey_completed',
+    telegramUsername: '@meilingwong',
+    linkedAt: '2026-12-11 09:50',
+    survey: {
+      educationStatus: 'Final-Year Diploma Student',
+      graduationTimeline: 'Apr 2027',
+      preferredDepartment: 'Cybersecurity',
+      roleInterest: 'Full-Time',
+    },
+  },
+  {
+    fullName: 'Arjun Pillai',
+    phone: '+65 9694 4028',
+    institution: 'JC',
+    institutionDetail: 'Eunoia Junior College',
+    department: 'Data Analytics',
+    cohortYear: '2024 S2',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Farah Nadia Binte Halim',
+    phone: '+65 8521 6790',
+    institution: 'ITE',
+    institutionDetail: 'ITE College East',
+    department: 'People & Culture',
+    cohortYear: '2025 S2',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Caleb Lau Jun Jie',
+    phone: '+65 9045 8126',
+    institution: 'Polytechnic',
+    institutionDetail: 'Nanyang Polytechnic',
+    department: 'Digital & AI',
+    cohortYear: '2025 S1',
+    status: 'linked',
+    telegramUsername: '@caleblaujj',
+    linkedAt: '2026-12-13 17:42',
+  },
+  {
+    fullName: 'Tricia Foo Pei Shan',
+    phone: '+65 8204 5531',
+    institution: 'JC',
+    institutionDetail: 'Dunman High School (JC)',
+    department: 'Operations',
+    cohortYear: '2025 S1',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Zhi Hao Chen',
+    phone: '+65 9876 3104',
+    institution: 'ITE',
+    institutionDetail: 'ITE College West',
+    department: 'Engineering',
+    cohortYear: '2024 S2',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Nadia Tan Li Ying',
+    phone: '+65 8763 1492',
+    institution: 'Polytechnic',
+    institutionDetail: 'Republic Polytechnic',
+    department: 'Product Design',
+    cohortYear: '2025 S2',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Shawn Lee Yong Kang',
+    phone: '+65 9319 6285',
+    institution: 'JC',
+    institutionDetail: 'Temasek Junior College',
+    department: 'Cybersecurity',
+    cohortYear: '2025 S1',
+    status: 'pending_outreach',
+  },
+  {
+    fullName: 'Amirah Syafiqah',
+    phone: '+65 8492 7036',
+    institution: 'Polytechnic',
+    institutionDetail: 'Ngee Ann Polytechnic',
+    department: 'Operations',
+    cohortYear: '2025 S2',
+    status: 'pending_outreach',
+  },
+]
+
+export function createSampleCohort(): ParsedCohortResult {
+  const records: InternRecord[] = SAMPLE_SEEDS.map((seed, index) => {
+    const phone = normalizeSingaporePhone(seed.phone)
+    if (!phone.valid) {
+      throw new Error(`Invalid sample phone for ${seed.fullName}`)
+    }
+    const onboardingToken = generateDeterministicToken(phone.normalized)
+    const deepLink = buildTelegramDeepLink(onboardingToken)
+
+    return {
+      id: `${onboardingToken}-sample-${index + 1}`,
+      fullName: seed.fullName,
+      phoneNormalized: phone.normalized,
+      phoneMasked: phone.masked,
+      institution: seed.institution,
+      institutionDetail: seed.institutionDetail,
+      department: seed.department,
+      cohortYear: seed.cohortYear,
+      status: seed.status,
+      onboardingToken,
+      deepLinkDisplay: deepLink.display,
+      deepLinkUrl: deepLink.url,
+      telegramUsername: seed.telegramUsername,
+      linkedAt: seed.linkedAt,
+      survey: seed.survey,
+      hotlineMessages: seed.hotlineMessages,
+    }
+  })
+
+  return {
+    records,
+    summary: {
+      sourceType: 'sample',
+      fileName: 'InternBridge_25_Intern_Sample_Cohort.xlsx',
+      importedAt: new Date().toISOString(),
+      totalRows: records.length,
+      validCount: records.length,
+      duplicateRows: [],
+      invalidRows: [],
+      detectedColumns: {
+        name: 'Full Name',
+        phone: 'Mobile Number',
+        institution: 'Institution',
+        department: 'Past Department',
+        cohortYear: 'Cohort',
+      },
+    },
+  }
+}
