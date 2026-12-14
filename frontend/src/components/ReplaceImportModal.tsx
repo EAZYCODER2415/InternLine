@@ -1,5 +1,6 @@
-import { useRef, useState, type DragEvent } from 'react'
-import { AlertCircle, Sparkles, UploadCloud, X } from 'lucide-react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { AlertCircle, Download, Sparkles, UploadCloud, X } from 'lucide-react'
+import { downloadSampleCsvTemplate } from '../utils/exportCsv'
 
 interface ReplaceImportModalProps {
   isOpen: boolean
@@ -20,6 +21,18 @@ export function ReplaceImportModal({
 }: ReplaceImportModalProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+
+  // Support Escape key dismissal (H3: User Control and Freedom)
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
 
   if (!isOpen) return null
 
@@ -42,6 +55,11 @@ export function ReplaceImportModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="replace-modal-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose()
+        }
+      }}
     >
       <div className="w-full max-w-lg rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-6 shadow-xl">
         <div className="mb-4 flex items-start justify-between gap-4">
@@ -50,7 +68,7 @@ export function ReplaceImportModal({
               Import New / Replace Cohort File
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Replaces the current Stage 1 browser session with a newly parsed spreadsheet.
+              Uploading a new spreadsheet will replace the roster currently loaded in your browser.
             </p>
           </div>
           <button
@@ -97,10 +115,14 @@ export function ReplaceImportModal({
           />
           <UploadCloud className="mb-2 h-6 w-6 text-[#5B2C83]" />
           <p className="text-sm font-medium text-slate-900">
-            {isParsing ? 'Parsing file...' : 'Drop .xlsx, .xls, or .csv here or click to browse'}
+            {isParsing ? 'Reading spreadsheet...' : 'Drop .xlsx, .xls, or .csv here or click to browse'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Processed 100% locally with SheetJS &amp; PapaParse
+            Expected columns: <span className="font-mono text-slate-700">Name</span>,{' '}
+            <span className="font-mono text-slate-700">Phone</span> (+65),{' '}
+            <span className="font-mono text-slate-700">Institution</span>,{' '}
+            <span className="font-mono text-slate-700">Department</span>,{' '}
+            <span className="font-mono text-slate-700">Cohort</span>
           </p>
         </div>
 
@@ -112,14 +134,24 @@ export function ReplaceImportModal({
         )}
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4">
-          <button
-            type="button"
-            onClick={onLoadSample}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#5B2C83]" />
-            Load 25-Intern Sample Cohort
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onLoadSample}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#5B2C83]" />
+              25-Intern Sample
+            </button>
+            <button
+              type="button"
+              onClick={downloadSampleCsvTemplate}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5 text-slate-500" />
+              CSV Template
+            </button>
+          </div>
           <button
             type="button"
             onClick={onClose}

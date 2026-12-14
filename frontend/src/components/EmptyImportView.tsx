@@ -2,12 +2,14 @@ import { useRef, useState, type DragEvent } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   Lock,
   Sparkles,
   UploadCloud,
 } from 'lucide-react'
 import { BRAND } from '../config/brand'
+import { downloadSampleCsvTemplate } from '../utils/exportCsv'
 
 interface EmptyImportViewProps {
   onImportFile: (file: File) => Promise<void>
@@ -63,10 +65,11 @@ export function EmptyImportView({
             Import Your Ex-Intern Cohort Roster
           </h1>
           <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-600">
-            Upload your HR alumni spreadsheet to normalize Singapore{' '}
+            Upload your HR alumni spreadsheet to standardize Singapore{' '}
             <span className="font-mono text-xs font-medium text-slate-800">+65</span> mobile
-            numbers, mask PII automatically, and generate deterministic Telegram onboarding
-            deep-links for <span className="font-mono text-xs text-[#5B2C83]">@{BRAND.botUsername}</span>.
+            numbers, mask personal contact details by default, and generate personalized Telegram
+            invite links for{' '}
+            <span className="font-mono text-xs text-[#5B2C83]">@{BRAND.botUsername}</span>.
           </p>
         </div>
 
@@ -102,11 +105,11 @@ export function EmptyImportView({
           </div>
           <p className="text-sm font-semibold text-slate-900">
             {isParsing
-              ? 'Parsing spreadsheet locally...'
+              ? 'Reading spreadsheet locally...'
               : 'Drop your .xlsx, .xls, or .csv file here, or click to browse'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Flexibly maps headers like{' '}
+            Automatically recognizes columns like{' '}
             <span className="font-mono text-slate-700">Name</span>,{' '}
             <span className="font-mono text-slate-700">Phone / Mobile</span>,{' '}
             <span className="font-mono text-slate-700">Institution</span> (JC / Poly / ITE),{' '}
@@ -122,17 +125,17 @@ export function EmptyImportView({
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <p className="font-semibold">Import failed</p>
+              <p className="font-semibold">Unable to import file</p>
               <p className="mt-0.5 text-[#DC2626]/90">{errorMessage}</p>
             </div>
           </div>
         )}
 
-        {/* Divider + Sample Dataset CTA */}
+        {/* Divider + Sample Dataset & CSV Template CTAs */}
         <div className="my-6 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E8F0]" />
           <span className="text-[11px] font-medium tracking-wider text-slate-400 uppercase">
-            Or preview immediately
+            Or get started quickly
           </span>
           <div className="h-px flex-1 bg-[#E2E8F0]" />
         </div>
@@ -143,18 +146,28 @@ export function EmptyImportView({
               Don&apos;t have an HR spreadsheet handy?
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
-              Explore the dashboard with a synthetic 25-intern JC, Polytechnic, and ITE cohort.
+              Preview with a 25-intern sample cohort or download a blank CSV template.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onLoadSample}
-            disabled={isParsing}
-            className="inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#5B2C83] bg-[#5B2C83] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#6D28D9] disabled:opacity-50 sm:w-auto"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Load 25-Intern Sample Cohort
-          </button>
+          <div className="flex w-full shrink-0 flex-wrap items-center justify-center gap-2 sm:w-auto sm:justify-end">
+            <button
+              type="button"
+              onClick={downloadSampleCsvTemplate}
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5 text-slate-500" />
+              CSV Template
+            </button>
+            <button
+              type="button"
+              onClick={onLoadSample}
+              disabled={isParsing}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#5B2C83] bg-[#5B2C83] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#6D28D9] disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Load 25-Intern Sample Cohort
+            </button>
+          </div>
         </div>
 
         {/* Privacy & normalization assurances */}
@@ -162,22 +175,22 @@ export function EmptyImportView({
           <div className="flex items-start gap-2">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5B2C83]" />
             <span>
-              <strong className="font-medium text-slate-700">Local-only parsing:</strong> Files stay
-              in your browser; zero external API calls.
+              <strong className="font-medium text-slate-700">Private local import:</strong> Files
+              stay on your device; no contact data is uploaded.
             </span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" />
             <span>
-              <strong className="font-medium text-slate-700">Auto-deduplication:</strong> Flags
-              invalid &amp; duplicate <span className="font-mono">+65</span> numbers automatically.
+              <strong className="font-medium text-slate-700">Duplicate &amp; error check:</strong>{' '}
+              Flags duplicate and invalid <span className="font-mono">+65</span> rows automatically.
             </span>
           </div>
           <div className="flex items-start gap-2">
             <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10B981]" />
             <span>
-              <strong className="font-medium text-slate-700">Masked by default:</strong> Displays{' '}
-              <span className="font-mono">+65 9*** 1234</span> to safeguard alumni PII.
+              <strong className="font-medium text-slate-700">PDPA phone masking:</strong> Displays{' '}
+              <span className="font-mono">+65 9*** 1234</span> by default with optional unmasking.
             </span>
           </div>
         </div>

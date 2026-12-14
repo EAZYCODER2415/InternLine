@@ -1,24 +1,30 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle2 } from 'lucide-react'
 import { EmptyImportView } from './components/EmptyImportView'
 import {
   FilterToolbar,
   type InstitutionFilter,
+  type SortConfig,
+  type SortField,
   type StatusFilter,
 } from './components/FilterToolbar'
 import { HeaderBar } from './components/HeaderBar'
-import { HotlinePreviewDrawer } from './components/HotlinePreviewDrawer'
 import { ImportSummaryBanner } from './components/ImportSummaryBanner'
 import { KpiStrip } from './components/KpiStrip'
 import { ReplaceImportModal } from './components/ReplaceImportModal'
 import { RosterTable } from './components/RosterTable'
-import type { ImportSummary, InternRecord } from './types/cohort'
+import type { CohortStatus, ImportSummary, InternRecord } from './types/cohort'
+import { downloadDeepLinksCsv } from './utils/exportCsv'
 import { parseRosterFile } from './utils/parser'
 import { createSampleCohort } from './utils/sampleData'
-import {
-  clearPersistedCohort,
-  loadPersistedCohort,
-  savePersistedCohort,
-} from './utils/storage'
+import { loadPersistedCohort, savePersistedCohort } from './utils/storage'
+
+const STATUS_SORT_ORDER: Record<CohortStatus, number> = {
+  hotline_request: 0,
+  survey_completed: 1,
+  linked: 2,
+  pending_outreach: 3,
+}
 
 const SIMULATED_SURVEY_DEFAULTS = [
   {
@@ -42,6 +48,9 @@ export function App() {
   const initialPersisted = useMemo(() => loadPersistedCohort(), [])
 
   const [records, setRecords] = useState<InternRecord[]>(initialPersisted?.records ?? [])
+  const [baselineRecords, setBaselineRecords] = useState<InternRecord[]>(
+    initialPersisted?.records ?? [],
+  )
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(
     initialPersisted?.summary ?? null,
   )
@@ -49,18 +58,36 @@ export function App() {
   const [parseError, setParseError] = useState<string | null>(null)
   const [isParsing, setIsParsing] = useState(false)
 
-  // Dashboard interactive state
+  // Dashboard filters, sorting, pagination & dialog state
   const [showRawPhones, setShowRawPhones] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [institutionFilter, setInstitutionFilter] = useState<InstitutionFilter>('All')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
-  const [selectedInternId, setSelectedInternId] = useState<string | null>(null)
+  const [departmentFilter, setDepartmentFilter] = useState<string>('All')
+  const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'default', direction: 'asc' })
+  const [pageSize, setPageSize] = useState<number>(10)
+  const [currentPage, setCurrentPage] = useState<number>(1)
+
   const [isReplaceModalOpen, setIsReplaceModalOpen] = useState(false)
   const [isSimulating, setIsSimulating] = useState(false)
+  const [hasSimulatedChanges, setHasSimulatedChanges] = useState(false)
+
+  // Toast status notification (H1: Visibility of System Status)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const showToast = (message: string) => {
+    setToastMessage(message)
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null)
+    }, 2800)
+  }
 
   const hasCohort = records.length > 0 && importSummary !== null
 
-  // Persist cohort to localStorage so page refreshes preserve Stage 1 state
   useEffect(() => {
     if (records.length > 0 && importSummary) {
       savePersistedCohort({ records, summary: importSummary })
@@ -94,13 +121,15 @@ export function App() {
           }
           const copy = [...prev]
           copy[nextPendingIndex] = updated
+          setHasSimulatedChanges(true)
           return copy
         }
 
         const nextLinkedIndex = prev.findIndex((r) => r.status === 'linked')
         if (nextLinkedIndex !== -1) {
           const target = prev[nextLinkedIndex]
-          const surveySeed = SIMULATED_SURVEY_DEFAULTS[nextLinkedIndex % SIMULATED_SURVEY_DEFAULTS.length]
+          const surveySeed =
+            SIMULATED_SURVEY_DEFAULTS[nextLinkedIndex % SIMULATED_SURVEY_DEFAULTS.length]
           const updated: InternRecord = {
             ...target,
             status: 'survey_completed',
@@ -111,6 +140,7 @@ export function App() {
           }
           const copy = [...prev]
           copy[nextLinkedIndex] = updated
+          setHasSimulatedChanges(true)
           return copy
         }
 
@@ -122,27 +152,41 @@ export function App() {
     return () => window.clearInterval(timer)
   }, [isSimulating, records.length])
 
-  // Auto-stop simulation when every record is surveyed/hotline
   useEffect(() => {
     if (isSimulating && !canSimulateMore) {
       setIsSimulating(false)
+      showToast('Simulation complete — all contacts linked and surveyed.')
     }
   }, [isSimulating, canSimulateMore])
 
-  const applyImportedCohort = (nextRecords: InternRecord[], nextSummary: ImportSummary) => {
-    setRecords(nextRecords)
-    setImportSummary(nextSummary)
-    setShowSummaryBanner(true)
-    setParseError(null)
+  const availableDepartments = useMemo(() => {
+    const depts = new Set<string>()
+    for (const r of records) {
+      if (r.department) depts.add(r.department)
+    }
+    return Array.from(depts).sort((a, b) => a.localeCompare(b))
+  }, [records])
+
+  const resetAllFilters = () => {
     setSearchQuery('')
     setInstitutionFilter('All')
     setStatusFilter('All')
-    setIsSimulating(false)
-    setIsReplaceModalOpen(false)
+    setDepartmentFilter('All')
+    setSortConfig({ field: 'default', direction: 'asc' })
+    setCurrentPage(1)
+  }
 
-    // Pre-select first hotline request (or first record) so the split-view drawer feels alive
-    const firstHotline = nextRecords.find((r) => r.status === 'hotline_request')
-    setSelectedInternId(firstHotline?.id ?? nextRecords[0]?.id ?? null)
+  const applyImportedCohort = (nextRecords: InternRecord[], nextSummary: ImportSummary) => {
+    setRecords(nextRecords)
+    setBaselineRecords(nextRecords)
+    setImportSummary(nextSummary)
+    setShowSummaryBanner(true)
+    setParseError(null)
+    resetAllFilters()
+    setIsSimulating(false)
+    setHasSimulatedChanges(false)
+    setIsReplaceModalOpen(false)
+    showToast(`Loaded ${nextRecords.length} valid contacts.`)
   }
 
   const handleImportFile = async (file: File) => {
@@ -166,26 +210,39 @@ export function App() {
     applyImportedCohort(sample.records, sample.summary)
   }
 
-  const handleResetCohort = () => {
-    clearPersistedCohort()
-    setRecords([])
-    setImportSummary(null)
-    setShowSummaryBanner(false)
-    setSelectedInternId(null)
+  const handleRevertSimulation = () => {
     setIsSimulating(false)
-    setShowRawPhones(false)
-    setParseError(null)
+    setRecords(baselineRecords)
+    setHasSimulatedChanges(false)
+    showToast('Reverted simulated Telegram link activity.')
   }
 
-  const filteredRecords = useMemo(() => {
+  const handleToggleColumnSort = (field: Exclude<SortField, 'default'>) => {
+    setSortConfig((prev) => {
+      if (prev.field !== field) {
+        return { field, direction: 'asc' }
+      }
+      if (prev.direction === 'asc') {
+        return { field, direction: 'desc' }
+      }
+      return { field: 'default', direction: 'asc' }
+    })
+    setCurrentPage(1)
+  }
+
+  // Filter + sort pipeline
+  const filteredAndSortedRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const qDigits = q.replace(/\D/g, '')
 
-    return records.filter((record) => {
+    const filtered = records.filter((record) => {
       if (institutionFilter !== 'All' && record.institution !== institutionFilter) {
         return false
       }
       if (statusFilter !== 'All' && record.status !== statusFilter) {
+        return false
+      }
+      if (departmentFilter !== 'All' && record.department !== departmentFilter) {
         return false
       }
       if (!q) return true
@@ -200,12 +257,47 @@ export function App() {
 
       return nameMatch || deptMatch || tokenMatch || instDetailMatch || phoneMatch
     })
-  }, [records, searchQuery, institutionFilter, statusFilter])
 
-  const selectedIntern = useMemo(
-    () => records.find((r) => r.id === selectedInternId) ?? null,
-    [records, selectedInternId],
-  )
+    if (sortConfig.field === 'default') {
+      return filtered
+    }
+
+    const dir = sortConfig.direction === 'asc' ? 1 : -1
+    return [...filtered].sort((a, b) => {
+      switch (sortConfig.field) {
+        case 'fullName':
+          return a.fullName.localeCompare(b.fullName) * dir
+        case 'institution':
+          return a.institution.localeCompare(b.institution) * dir
+        case 'department':
+          return a.department.localeCompare(b.department) * dir
+        case 'cohortYear':
+          return a.cohortYear.localeCompare(b.cohortYear) * dir
+        case 'status':
+          return (STATUS_SORT_ORDER[a.status] - STATUS_SORT_ORDER[b.status]) * dir
+        default:
+          return 0
+      }
+    })
+  }, [records, searchQuery, institutionFilter, statusFilter, departmentFilter, sortConfig])
+
+  // Pagination slice
+  const totalPages = Math.max(1, Math.ceil(filteredAndSortedRecords.length / pageSize))
+  const safeCurrentPage = Math.min(currentPage, totalPages)
+
+  const paginatedRecords = useMemo(() => {
+    const start = (safeCurrentPage - 1) * pageSize
+    return filteredAndSortedRecords.slice(start, start + pageSize)
+  }, [filteredAndSortedRecords, safeCurrentPage, pageSize])
+
+  const handleExportCsv = () => {
+    downloadDeepLinksCsv(filteredAndSortedRecords, showRawPhones)
+    showToast(
+      `Exported ${filteredAndSortedRecords.length} deep-link${
+        filteredAndSortedRecords.length === 1 ? '' : 's'
+      } to CSV.`,
+    )
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
@@ -218,7 +310,6 @@ export function App() {
           setParseError(null)
           setIsReplaceModalOpen(true)
         }}
-        onResetCohort={handleResetCohort}
       />
 
       {!hasCohort ? (
@@ -229,7 +320,7 @@ export function App() {
           isParsing={isParsing}
         />
       ) : (
-        <main className="mx-auto max-w-[1480px] space-y-4 px-4 py-5 sm:px-6">
+        <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
           {showSummaryBanner && importSummary && (
             <ImportSummaryBanner
               summary={importSummary}
@@ -240,50 +331,84 @@ export function App() {
           <KpiStrip
             records={records}
             activeStatusFilter={statusFilter}
-            onFilterHotlineRequests={() =>
+            onFilterHotlineRequests={() => {
               setStatusFilter((current) =>
                 current === 'hotline_request' ? 'All' : 'hotline_request',
               )
-            }
+              setCurrentPage(1)
+            }}
           />
 
           <FilterToolbar
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            institutionFilter={institutionFilter}
-            onInstitutionChange={setInstitutionFilter}
-            statusFilter={statusFilter}
-            onStatusChange={setStatusFilter}
-            isSimulating={isSimulating}
-            onToggleSimulation={() => setIsSimulating((prev) => !prev)}
-            canSimulateMore={canSimulateMore}
-            onOpenReplaceModal={() => {
-              setParseError(null)
-              setIsReplaceModalOpen(true)
+            onSearchChange={(val) => {
+              setSearchQuery(val)
+              setCurrentPage(1)
             }}
-            filteredCount={filteredRecords.length}
+            institutionFilter={institutionFilter}
+            onInstitutionChange={(val) => {
+              setInstitutionFilter(val)
+              setCurrentPage(1)
+            }}
+            statusFilter={statusFilter}
+            onStatusChange={(val) => {
+              setStatusFilter(val)
+              setCurrentPage(1)
+            }}
+            departmentFilter={departmentFilter}
+            onDepartmentChange={(val) => {
+              setDepartmentFilter(val)
+              setCurrentPage(1)
+            }}
+            availableDepartments={availableDepartments}
+            sortConfig={sortConfig}
+            onSortChange={(next) => {
+              setSortConfig(next)
+              setCurrentPage(1)
+            }}
+            pageSize={pageSize}
+            onPageSizeChange={(next) => {
+              setPageSize(next)
+              setCurrentPage(1)
+            }}
+            onResetAllFilters={resetAllFilters}
+            isSimulating={isSimulating}
+            hasSimulatedChanges={hasSimulatedChanges}
+            onToggleSimulation={() => {
+              setIsSimulating((prev) => {
+                const next = !prev
+                if (next) {
+                  showToast('Simulating live Telegram link activity...')
+                }
+                return next
+              })
+            }}
+            onRevertSimulation={handleRevertSimulation}
+            canSimulateMore={canSimulateMore}
+            onExportCsv={handleExportCsv}
+            filteredCount={filteredAndSortedRecords.length}
             totalCount={records.length}
           />
 
-          {/* Asymmetric Split-View: ~65% Roster Table / ~35% Profile & Hotline Preview Drawer */}
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-            <div className="xl:col-span-8">
-              <RosterTable
-                records={filteredRecords}
-                totalCount={records.length}
-                selectedInternId={selectedInternId}
-                onSelectIntern={(intern) => setSelectedInternId(intern.id)}
-                showRawPhones={showRawPhones}
-              />
-            </div>
-            <div className="xl:sticky xl:top-[76px] xl:col-span-4">
-              <HotlinePreviewDrawer
-                intern={selectedIntern}
-                showRawPhones={showRawPhones}
-                onClose={() => setSelectedInternId(null)}
-              />
-            </div>
-          </div>
+          {/* Full-Width Cohort Roster Table (Stage 2 Hotline Chat deferred) */}
+          <RosterTable
+            records={paginatedRecords}
+            totalFilteredCount={filteredAndSortedRecords.length}
+            totalCohortCount={records.length}
+            currentPage={safeCurrentPage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={(page) => setCurrentPage(Math.max(1, Math.min(page, totalPages)))}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setCurrentPage(1)
+            }}
+            sortConfig={sortConfig}
+            onToggleColumnSort={handleToggleColumnSort}
+            showRawPhones={showRawPhones}
+            onCopiedLink={(name) => showToast(`Copied Telegram deep-link for ${name}.`)}
+            onResetFilters={resetAllFilters}
+          />
         </main>
       )}
 
@@ -298,6 +423,18 @@ export function App() {
         errorMessage={parseError}
         isParsing={isParsing}
       />
+
+      {/* Live Status Toast (H1: Visibility of System Status) */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed right-5 bottom-5 z-50 inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-xs font-medium text-white shadow-lg"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981]" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   )
 }

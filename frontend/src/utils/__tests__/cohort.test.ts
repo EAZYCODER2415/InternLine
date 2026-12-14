@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx'
 import { describe, expect, it } from 'vitest'
+import { buildDeepLinksExportCsv, buildSampleTemplateCsv } from '../exportCsv'
 import { classifyInstitution, parseCsvText, parseSpreadsheetBuffer } from '../parser'
 import { maskSingaporePhone, normalizeSingaporePhone } from '../phone'
 import { createSampleCohort } from '../sampleData'
@@ -140,5 +141,30 @@ describe('25-intern sample cohort', () => {
     expect(sample.records.some((r) => r.status === 'hotline_request')).toBe(true)
     expect(sample.records.some((r) => r.status === 'survey_completed')).toBe(true)
     expect(sample.records.some((r) => r.status === 'pending_outreach')).toBe(true)
+  })
+})
+
+describe('CSV template & deep-links export', () => {
+  it('generates a parseable CSV template', () => {
+    const csv = buildSampleTemplateCsv()
+    const parsed = parseCsvText(csv, 'template.csv')
+    expect(parsed.records).toHaveLength(3)
+    expect(parsed.summary.invalidRows).toHaveLength(0)
+    expect(parsed.summary.duplicateRows).toHaveLength(0)
+  })
+
+  it('respects phone masking setting when exporting deep-links CSV', () => {
+    const sample = createSampleCohort()
+    const firstTwo = sample.records.slice(0, 2)
+
+    const maskedCsv = buildDeepLinksExportCsv(firstTwo, false)
+    expect(maskedCsv).toContain('Phone Number (Masked)')
+    expect(maskedCsv).toContain(firstTwo[0].phoneMasked)
+    expect(maskedCsv).not.toContain(firstTwo[0].phoneNormalized)
+    expect(maskedCsv).toContain(firstTwo[0].deepLinkUrl)
+
+    const unmaskedCsv = buildDeepLinksExportCsv(firstTwo, true)
+    expect(unmaskedCsv).toContain('Phone Number (+65)')
+    expect(unmaskedCsv).toContain(firstTwo[0].phoneNormalized)
   })
 })

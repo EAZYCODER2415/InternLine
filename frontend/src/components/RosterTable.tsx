@@ -1,13 +1,32 @@
 import { useState } from 'react'
-import { Check, Copy, Eye, EyeOff, MessageSquareText } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+} from 'lucide-react'
 import type { CohortStatus, Institution, InternRecord } from '../types/cohort'
+import type { SortConfig, SortField } from './FilterToolbar'
 
 interface RosterTableProps {
   records: InternRecord[]
-  totalCount: number
-  selectedInternId: string | null
-  onSelectIntern: (intern: InternRecord) => void
+  totalFilteredCount: number
+  totalCohortCount: number
+  currentPage: number
+  totalPages: number
+  pageSize: number
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
+  sortConfig: SortConfig
+  onToggleColumnSort: (field: Exclude<SortField, 'default'>) => void
   showRawPhones: boolean
+  onCopiedLink: (internName: string) => void
+  onResetFilters: () => void
 }
 
 const STATUS_STYLES: Record<
@@ -43,12 +62,55 @@ const INSTITUTION_STYLES: Record<Institution, string> = {
   Other: 'border-slate-200 bg-slate-50 text-slate-600',
 }
 
+function SortHeaderButton({
+  label,
+  field,
+  sortConfig,
+  onToggle,
+}: {
+  label: string
+  field: Exclude<SortField, 'default'>
+  sortConfig: SortConfig
+  onToggle: (field: Exclude<SortField, 'default'>) => void
+}) {
+  const isActive = sortConfig.field === field
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(field)}
+      className={`inline-flex cursor-pointer items-center gap-1 tracking-wide uppercase transition-colors ${
+        isActive ? 'text-[#5B2C83]' : 'text-slate-500 hover:text-slate-800'
+      }`}
+      aria-label={`Sort by ${label}`}
+    >
+      <span>{label}</span>
+      {isActive ? (
+        sortConfig.direction === 'asc' ? (
+          <ArrowUp className="h-3 w-3" />
+        ) : (
+          <ArrowDown className="h-3 w-3" />
+        )
+      ) : (
+        <ArrowUpDown className="h-3 w-3 opacity-50" />
+      )}
+    </button>
+  )
+}
+
 export function RosterTable({
   records,
-  totalCount,
-  selectedInternId,
-  onSelectIntern,
+  totalFilteredCount,
+  totalCohortCount,
+  currentPage,
+  totalPages,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  sortConfig,
+  onToggleColumnSort,
   showRawPhones,
+  onCopiedLink,
+  onResetFilters,
 }: RosterTableProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({})
@@ -57,7 +119,6 @@ export function RosterTable({
     try {
       await navigator.clipboard.writeText(record.deepLinkUrl)
     } catch {
-      // Fallback copy for restricted clipboard environments
       const textarea = document.createElement('textarea')
       textarea.value = record.deepLinkUrl
       textarea.style.position = 'fixed'
@@ -69,6 +130,7 @@ export function RosterTable({
     }
 
     setCopiedId(record.id)
+    onCopiedLink(record.fullName)
     window.setTimeout(() => {
       setCopiedId((current) => (current === record.id ? null : current))
     }, 1800)
@@ -78,205 +140,273 @@ export function RosterTable({
     setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }))
   }
 
+  const startIndex = totalFilteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1
+  const endIndex = Math.min(currentPage * pageSize, totalFilteredCount)
+
   return (
-    <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#FFFFFF]">
-      <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
+    <section
+      aria-label="Cohort roster table"
+      className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#FFFFFF]"
+    >
+      {/* Table Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Cohort Roster</h2>
           <p className="text-xs text-slate-500">
-            Showing <span className="font-mono font-medium text-slate-700">{records.length}</span>{' '}
-            of <span className="font-mono font-medium text-slate-700">{totalCount}</span> alumni
+            {totalFilteredCount === 0 ? (
+              'No matching alumni'
+            ) : (
+              <>
+                Showing{' '}
+                <span className="font-mono font-medium text-slate-700">
+                  {startIndex}–{endIndex}
+                </span>{' '}
+                of{' '}
+                <span className="font-mono font-medium text-slate-700">{totalFilteredCount}</span>{' '}
+                {totalFilteredCount !== totalCohortCount
+                  ? `filtered (${totalCohortCount} total)`
+                  : 'alumni'}
+              </>
+            )}
           </p>
         </div>
-        <span className="hidden text-[11px] text-slate-400 sm:inline">
-          Click any intern or &ldquo;Open Hotline Chat&rdquo; to inspect profile drawer
-        </span>
+
+        <div className="flex items-center gap-2 text-xs text-slate-500">
+          <span>Click any column header to sort</span>
+        </div>
       </div>
 
       {records.length === 0 ? (
-        <div className="px-6 py-14 text-center">
-          <p className="text-sm font-medium text-slate-700">No matching alumni found</p>
+        <div className="px-6 py-16 text-center">
+          <p className="text-sm font-medium text-slate-800">No matching alumni found</p>
           <p className="mt-1 text-xs text-slate-500">
-            Try clearing your search query or adjusting the institution/status filters.
+            Try clearing your search query or adjusting the active filters.
           </p>
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="mt-4 inline-flex cursor-pointer items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#5B2C83] hover:border-[#5B2C83]/40 hover:bg-[#5B2C83]/5"
+          >
+            Reset filters &amp; search
+          </button>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-                <th className="px-3 py-2.5">Name</th>
-                <th className="px-2 py-2.5">Phone</th>
-                <th className="px-2 py-2.5" title="Institution">
-                  Inst.
-                </th>
-                <th className="px-2 py-2.5">Dept.</th>
-                <th className="px-2 py-2.5">Status</th>
-                <th className="px-2 py-2.5">Deep-Link</th>
-                <th className="px-3 py-2.5 text-right">Hotline</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0] text-xs">
-              {records.map((record) => {
-                const statusStyle = STATUS_STYLES[record.status]
-                const isSelected = record.id === selectedInternId
-                const isRowUnmasked = showRawPhones || Boolean(revealedIds[record.id])
-                const isCopied = copiedId === record.id
+        <>
+          <div className="max-h-[620px] overflow-auto">
+            <table className="w-full min-w-[920px] border-collapse text-left">
+              <thead className="sticky top-0 z-10 border-b border-[#E2E8F0] bg-[#F8FAFC] shadow-[0_1px_0_#E2E8F0]">
+                <tr className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                  <th className="px-4 py-3">
+                    <SortHeaderButton
+                      label="Name"
+                      field="fullName"
+                      sortConfig={sortConfig}
+                      onToggle={onToggleColumnSort}
+                    />
+                  </th>
+                  <th className="px-3 py-3">Phone Number</th>
+                  <th className="px-3 py-3">
+                    <SortHeaderButton
+                      label="Institution"
+                      field="institution"
+                      sortConfig={sortConfig}
+                      onToggle={onToggleColumnSort}
+                    />
+                  </th>
+                  <th className="px-3 py-3">
+                    <SortHeaderButton
+                      label="Past Department"
+                      field="department"
+                      sortConfig={sortConfig}
+                      onToggle={onToggleColumnSort}
+                    />
+                  </th>
+                  <th className="px-3 py-3">
+                    <SortHeaderButton
+                      label="Cohort"
+                      field="cohortYear"
+                      sortConfig={sortConfig}
+                      onToggle={onToggleColumnSort}
+                    />
+                  </th>
+                  <th className="px-3 py-3">
+                    <SortHeaderButton
+                      label="Status"
+                      field="status"
+                      sortConfig={sortConfig}
+                      onToggle={onToggleColumnSort}
+                    />
+                  </th>
+                  <th className="px-4 py-3 text-right">Telegram Deep-Link</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                {records.map((record) => {
+                  const statusStyle = STATUS_STYLES[record.status]
+                  const isRowUnmasked = showRawPhones || Boolean(revealedIds[record.id])
+                  const isCopied = copiedId === record.id
 
-                return (
-                  <tr
-                    key={record.id}
-                    onClick={() => onSelectIntern(record)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-[#5B2C83]/[0.05]' : 'hover:bg-[#F8FAFC]'
-                    }`}
-                  >
-                    {/* Name */}
-                    <td className="px-3 py-2.5 align-middle">
-                      <div
-                        className="max-w-[140px] truncate font-medium text-slate-900"
-                        title={record.fullName}
-                      >
-                        {record.fullName}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                        <span className="shrink-0">{record.cohortYear}</span>
+                  return (
+                    <tr key={record.id} className="transition-colors hover:bg-[#F8FAFC]">
+                      {/* Name + Telegram Handle */}
+                      <td className="px-4 py-3 align-middle">
+                        <div className="font-medium text-slate-900">{record.fullName}</div>
                         {record.telegramUsername && (
-                          <>
-                            <span>·</span>
-                            <span className="max-w-[82px] truncate font-mono text-[#5B2C83]">
-                              {record.telegramUsername}
-                            </span>
-                          </>
+                          <div className="mt-0.5 font-mono text-[11px] text-[#5B2C83]">
+                            {record.telegramUsername}
+                          </div>
                         )}
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* Masked Phone + individual toggle */}
-                    <td
-                      className="px-2 py-2.5 align-middle whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="inline-flex items-center gap-1">
-                        <span className="font-mono text-[11px] text-slate-800">
-                          {isRowUnmasked ? record.phoneNormalized : record.phoneMasked}
+                      {/* Masked Phone + per-row toggle */}
+                      <td className="px-3 py-3 align-middle whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="font-mono text-xs text-slate-800">
+                            {isRowUnmasked ? record.phoneNormalized : record.phoneMasked}
+                          </span>
+                          {!showRawPhones && (
+                            <button
+                              type="button"
+                              onClick={() => toggleRowReveal(record.id)}
+                              className="cursor-pointer rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                              aria-label={
+                                isRowUnmasked
+                                  ? `Mask phone number for ${record.fullName}`
+                                  : `Unmask phone number for ${record.fullName}`
+                              }
+                            >
+                              {isRowUnmasked ? (
+                                <EyeOff className="h-3.5 w-3.5 text-amber-600" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Institution + Full School Detail */}
+                      <td className="px-3 py-3 align-middle">
+                        <div className="flex flex-col items-start gap-0.5">
+                          <span
+                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${INSTITUTION_STYLES[record.institution]}`}
+                          >
+                            {record.institution}
+                          </span>
+                          {record.institutionDetail &&
+                            record.institutionDetail !== record.institution && (
+                              <span className="text-[11px] text-slate-500">
+                                {record.institutionDetail}
+                              </span>
+                            )}
+                        </div>
+                      </td>
+
+                      {/* Past Department */}
+                      <td className="px-3 py-3 align-middle text-slate-700">{record.department}</td>
+
+                      {/* Cohort Year */}
+                      <td className="px-3 py-3 align-middle whitespace-nowrap font-mono text-xs text-slate-600">
+                        {record.cohortYear}
+                      </td>
+
+                      {/* Status Pill */}
+                      <td className="px-3 py-3 align-middle whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusStyle.badgeClass}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${statusStyle.dotClass}`} />
+                          {statusStyle.label}
                         </span>
-                        {!showRawPhones && (
+                      </td>
+
+                      {/* Full Readable Telegram Deep-Link + 1-click Copy */}
+                      <td className="px-4 py-3 text-right align-middle whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-1 pl-2.5">
+                          <span className="font-mono text-[11px] text-slate-700">
+                            {record.deepLinkDisplay}
+                          </span>
                           <button
                             type="button"
-                            onClick={() => toggleRowReveal(record.id)}
-                            className="cursor-pointer rounded p-0.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                            aria-label={
-                              isRowUnmasked
-                                ? `Mask phone number for ${record.fullName}`
-                                : `Unmask phone number for ${record.fullName}`
-                            }
-                            title={isRowUnmasked ? 'Mask phone' : 'Temporarily unmask phone'}
+                            onClick={() => void handleCopyDeepLink(record)}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              isCopied
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-white text-slate-700 shadow-2xs hover:bg-[#5B2C83] hover:text-white'
+                            }`}
+                            aria-label={`Copy deep-link for ${record.fullName}`}
                           >
-                            {isRowUnmasked ? (
-                              <EyeOff className="h-3.5 w-3.5 text-amber-600" />
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                Copied
+                              </>
                             ) : (
-                              <Eye className="h-3.5 w-3.5" />
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy
+                              </>
                             )}
                           </button>
-                        )}
-                      </div>
-                    </td>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
 
-                    {/* Institution */}
-                    <td className="px-2 py-2.5 align-middle whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${INSTITUTION_STYLES[record.institution]}`}
-                        title={record.institutionDetail || record.institution}
-                      >
-                        {record.institution === 'Polytechnic' ? 'Poly' : record.institution}
-                      </span>
-                    </td>
+          {/* Pagination Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 px-4 py-2.5 text-xs text-slate-600">
+            <div className="flex items-center gap-2">
+              <label htmlFor="table-page-size" className="text-slate-500">
+                Rows per page:
+              </label>
+              <select
+                id="table-page-size"
+                value={pageSize}
+                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                className="cursor-pointer rounded-md border border-[#E2E8F0] bg-white px-2 py-1 font-mono text-xs text-slate-700 focus:border-[#5B2C83] focus:outline-none"
+              >
+                {[10, 25, 50, 100].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                    {/* Past Department */}
-                    <td className="px-2 py-2.5 align-middle text-slate-700">
-                      <span className="block max-w-[96px] truncate" title={record.department}>
-                        {record.department}
-                      </span>
-                    </td>
-
-                    {/* Status Pill */}
-                    <td className="px-2 py-2.5 align-middle whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusStyle.badgeClass}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${statusStyle.dotClass}`} />
-                        {statusStyle.label}
-                      </span>
-                    </td>
-
-                    {/* Deep-Link + 1-click Copy */}
-                    <td
-                      className="px-2 py-2.5 align-middle whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div
-                        className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-0.5 pr-1 pl-1.5"
-                        title={record.deepLinkDisplay}
-                      >
-                        <span className="max-w-[96px] truncate font-mono text-[11px] text-slate-700">
-                          ?start={record.onboardingToken}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyDeepLink(record)}
-                          className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
-                            isCopied
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-white text-slate-600 shadow-2xs hover:bg-[#5B2C83] hover:text-white'
-                          }`}
-                          aria-label={`Copy deep-link for ${record.fullName}`}
-                          title={`Copy ${record.deepLinkUrl}`}
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="h-3 w-3" />
-                              Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" />
-                              Copy
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </td>
-
-                    {/* Stage 2 Hotline Action */}
-                    <td
-                      className="px-3 py-2.5 text-right align-middle whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectIntern(record)}
-                        title="Open Hotline Chat (Stage 2)"
-                        aria-label={`Open Hotline Chat (Stage 2) for ${record.fullName}`}
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                          isSelected
-                            ? 'border-[#5B2C83] bg-[#5B2C83] text-white'
-                            : record.status === 'hotline_request'
-                              ? 'border-[#DC2626]/30 bg-[#DC2626]/5 text-[#DC2626] hover:bg-[#DC2626]/10'
-                              : 'border-[#E2E8F0] bg-white text-slate-700 hover:border-[#5B2C83]/40 hover:text-[#5B2C83]'
-                        }`}
-                      >
-                        <MessageSquareText className="h-3.5 w-3.5" />
-                        <span>Chat</span>
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-xs text-slate-600 tabular-nums">
+                Page {currentPage} of {totalPages}
+              </span>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onPageChange(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPageChange(currentPage + 1)}
+                  disabled={currentPage >= totalPages}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Next page"
+                >
+                  Next
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
       )}
-    </div>
+    </section>
   )
 }

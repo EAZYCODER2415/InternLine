@@ -7,6 +7,15 @@ interface ImportSummaryBannerProps {
   onDismiss: () => void
 }
 
+const COLUMN_LABELS: Record<string, string> = {
+  name: 'Name',
+  phone: 'Phone',
+  institution: 'Institution',
+  department: 'Department',
+  cohortYear: 'Cohort',
+  status: 'Status',
+}
+
 export function ImportSummaryBanner({ summary, onDismiss }: ImportSummaryBannerProps) {
   const [expanded, setExpanded] = useState(false)
 
@@ -55,9 +64,9 @@ export function ImportSummaryBanner({ summary, onDismiss }: ImportSummaryBannerP
 
             {Object.keys(summary.detectedColumns).length > 0 && (
               <p className="mt-1 text-[11px] text-slate-500">
-                Mapped columns:{' '}
+                Matched columns:{' '}
                 {Object.entries(summary.detectedColumns)
-                  .map(([key, col]) => `${key} → "${col}"`)
+                  .map(([key, col]) => `${COLUMN_LABELS[key] ?? key} → "${col}"`)
                   .join(' · ')}
               </p>
             )}
