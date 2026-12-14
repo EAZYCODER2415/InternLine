@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
+import { ChatPage } from './components/ChatPage'
 import { EmptyImportView } from './components/EmptyImportView'
 import {
   FilterToolbar,
@@ -13,6 +14,8 @@ import { ImportSummaryBanner } from './components/ImportSummaryBanner'
 import { KpiStrip } from './components/KpiStrip'
 import { ReplaceImportModal } from './components/ReplaceImportModal'
 import { RosterTable } from './components/RosterTable'
+import { SidebarNav, type AppPage } from './components/SidebarNav'
+import { fetchHotlineTickets, syncCohortToBackend } from './services/hotlineApi'
 import type { CohortStatus, ImportSummary, InternRecord } from './types/cohort'
 import { downloadDeepLinksCsv } from './utils/exportCsv'
 import { parseRosterFile } from './utils/parser'
@@ -47,6 +50,11 @@ const SIMULATED_SURVEY_DEFAULTS = [
 export function App() {
   const initialPersisted = useMemo(() => loadPersistedCohort(), [])
 
+  // Navigation & Slide-in Sidebar state
+  const [activePage, setActivePage] = useState<AppPage>('dashboard')
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [unreadChatCount, setUnreadChatCount] = useState(0)
+
   const [records, setRecords] = useState<InternRecord[]>(initialPersisted?.records ?? [])
   const [baselineRecords, setBaselineRecords] = useState<InternRecord[]>(
     initialPersisted?.records ?? [],
@@ -72,7 +80,7 @@ export function App() {
   const [isSimulating, setIsSimulating] = useState(false)
   const [hasSimulatedChanges, setHasSimulatedChanges] = useState(false)
 
-  // Toast status notification (H1: Visibility of System Status)
+  // Toast status notification
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
@@ -83,10 +91,21 @@ export function App() {
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null)
-    }, 2800)
+    }, 3000)
   }
 
   const hasCohort = records.length > 0 && importSummary !== null
+
+  // Best-effort unread badge fetch on initial boot (never crashes if backend is offline)
+  useEffect(() => {
+    void (async () => {
+      const res = await fetchHotlineTickets('open')
+      if (res.ok) {
+        const unread = res.tickets.reduce((sum, t) => sum + (t.unread_hr_count || 0), 0)
+        setUnreadChatCount(unread)
+      }
+    })()
+  }, [])
 
   useEffect(() => {
     if (records.length > 0 && importSummary) {
@@ -187,6 +206,14 @@ export function App() {
     setHasSimulatedChanges(false)
     setIsReplaceModalOpen(false)
     showToast(`Loaded ${nextRecords.length} valid contacts.`)
+
+    // Best-effort sync to Render backend when connected (never throws or blocks UI)
+    void (async () => {
+      const syncResult = await syncCohortToBackend(nextRecords)
+      if (syncResult.ok) {
+        showToast(syncResult.message)
+      }
+    })()
   }
 
   const handleImportFile = async (file: File) => {
@@ -230,7 +257,6 @@ export function App() {
     setCurrentPage(1)
   }
 
-  // Filter + sort pipeline
   const filteredAndSortedRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const qDigits = q.replace(/\D/g, '')
@@ -281,7 +307,6 @@ export function App() {
     })
   }, [records, searchQuery, institutionFilter, statusFilter, departmentFilter, sortConfig])
 
-  // Pagination slice
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedRecords.length / pageSize))
   const safeCurrentPage = Math.min(currentPage, totalPages)
 
@@ -301,7 +326,18 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
+      <SidebarNav
+        isOpen={isSidebarOpen}
+        activePage={activePage}
+        unreadChatCount={unreadChatCount}
+        onSelectPage={setActivePage}
+        onClose={() => setIsSidebarOpen(false)}
+      />
+
       <HeaderBar
+        activePage={activePage}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         hasCohort={hasCohort}
         fileName={importSummary?.fileName}
         showRawPhones={showRawPhones}
@@ -310,9 +346,12 @@ export function App() {
           setParseError(null)
           setIsReplaceModalOpen(true)
         }}
+        unreadChatCount={unreadChatCount}
       />
 
-      {!hasCohort ? (
+      {activePage === 'chat' ? (
+        <ChatPage onUnreadCountChange={setUnreadChatCount} />
+      ) : !hasCohort ? (
         <EmptyImportView
           onImportFile={handleImportFile}
           onLoadSample={handleLoadSample}
@@ -390,7 +429,6 @@ export function App() {
             totalCount={records.length}
           />
 
-          {/* Full-Width Cohort Roster Table (Stage 2 Hotline Chat deferred) */}
           <RosterTable
             records={paginatedRecords}
             totalFilteredCount={filteredAndSortedRecords.length}
@@ -424,7 +462,6 @@ export function App() {
         isParsing={isParsing}
       />
 
-      {/* Live Status Toast (H1: Visibility of System Status) */}
       {toastMessage && (
         <div
           role="status"

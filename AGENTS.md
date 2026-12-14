@@ -31,18 +31,27 @@ Guidance for AI coding agents working in the **InternBridge** (`intern-bridge`) 
 | **HR Admin Frontend** | React + Vite + Tailwind CSS | Minimal enterprise SaaS dashboard; Stage 1 uses SheetJS / PapaParse for client-side `.xlsx`/`.csv` roster parsing. |
 | **Deployment Targets** | Render / Railway (Backend + Bot) & Vercel (Frontend), or internal cloud/on-premise containers | Keep deployments container-friendly and configurable via environment variables. |
 
-### Workspace Layout & Verification Commands (Stage 1 Scaffolded)
+### Workspace Layout & Verification Commands (Stages 1 & 2 Scaffolded)
 
-- `frontend/` — Stage 1 React 19 + Vite + TypeScript + Tailwind CSS v4 client-side Cohort Import & Analytics Dashboard (`xlsx`, `papaparse`, `lucide-react`, `vitest`).
-  - Brand & display config: `frontend/src/config/brand.ts` and `frontend/.env.example` (`VITE_APP_NAME`, `VITE_BOT_USERNAME`, `VITE_TOKEN_PREFIX`).
-  - Domain utilities: `frontend/src/utils/` (`phone.ts`, `token.ts`, `parser.ts`, `sampleData.ts`, `storage.ts`).
+- `frontend/` — React 19 + Vite + TypeScript + Tailwind CSS v4 HR Admin Dashboard & Telegram-Style Hotline Chat (`xlsx`, `papaparse`, `lucide-react`, `vitest`).
+  - Brand & API config: `frontend/src/config/brand.ts` and `frontend/.env.example` (`VITE_APP_NAME`, `VITE_BOT_USERNAME`, `VITE_TOKEN_PREFIX`, `VITE_API_BASE_URL`).
+  - Navigation & Chat UI: `SidebarNav.tsx` (slide-in drawer toggled by the `IB` icon: `Dashboard`, `Chat`, plus `Settings` / `Login / Signup` placeholders), `ChatPage.tsx` (Telegram-style two-way chat for user-initiated conversations only, with graceful offline/degraded status banners).
   - Commands:
     - Install: `npm --prefix frontend install`
     - Dev server: `npm --prefix frontend run dev`
     - Unit tests: `npm --prefix frontend test`
     - Typecheck & build: `npm --prefix frontend run build`
+- `backend/` — `uv`-managed Python 3.11+ FastAPI REST/WebSocket API, SQLAlchemy 2.0 async + Alembic PostgreSQL/Neon migrations, and standalone `python-telegram-bot` v21+ runtime.
+  - Env template: `backend/.env.example` (`DATABASE_URL`, `BOT_DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `HR_ADMIN_CHAT_ID`, `CORS_ORIGINS`, `INTERNAL_EVENT_SECRET`).
+  - Least-privilege DB role SQL: `backend/sql/create_bot_role.sql` (`telegram_bot_role` granted only `SELECT`, `INSERT`, `UPDATE`).
+  - Commands:
+    - Install: `uv sync --directory backend`
+    - Run migrations (Neon/Postgres): `uv run --directory backend alembic upgrade head`
+    - Start FastAPI + WebSocket server: `uv run --directory backend uvicorn app.main:app --host 0.0.0.0 --port 8000`
+    - Start standalone polling bot worker: `uv run --directory backend python -m bot.runner`
+    - Run tests: `uv run --directory backend pytest -v`
 
-> **Note:** Update this section as Stage 2 (`backend/` FastAPI + Python bot runtime + PostgreSQL migrations) is scaffolded.
+> **Note:** Update this section as Stage 3 (scheduled outreach dispatcher & questionnaire FSM) and Stage 4 (controlled group onboarding) are added.
 
 ## 4. 4-Stage Vertical-Slice Roadmap
 
