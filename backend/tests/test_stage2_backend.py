@@ -242,3 +242,27 @@ async def test_full_stage2_hotline_lifecycle(monkeypatch, tmp_path):
 
     await db_manager.dispose()
     get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_auto_creates_tables_on_empty_database(monkeypatch, tmp_path):
+    db_file = tmp_path / "fresh_empty.db"
+    db_url = f"sqlite+aiosqlite:///{db_file.as_posix()}"
+
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    get_settings.cache_clear()
+
+    # Boot app directly against a brand-new empty DB without running Alembic or create_all manually
+    app = create_app()
+    with TestClient(app) as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["database"]["ok"] is True
+
+        tickets = client.get("/api/hotline/tickets")
+        assert tickets.status_code == 200
+        assert tickets.json() == []
+
+    await db_manager.dispose()
+    get_settings.cache_clear()

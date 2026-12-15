@@ -105,6 +105,30 @@ class DatabaseManager:
             self.session_factory = None
             self.last_error = f"Invalid DATABASE_URL configuration: {exc}"
 
+    async def ensure_tables(self) -> tuple[bool, str]:
+        """
+        Idempotently creates any missing tables (alumni, hotline_tickets, messages)
+        on startup without dropping or modifying existing data.
+        """
+        if not self.is_configured or self.engine is None:
+            return False, self.last_error or "DATABASE_URL is not configured."
+
+        try:
+            import app.models  # noqa: F401 - register ORM models on Base.metadata
+
+            async with self.engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            self.last_error = None
+            logger.info("Verified database tables exist (created any missing tables).")
+            return True, "Database tables verified."
+        except Exception as exc:
+            logger.warning(
+                "Could not auto-create database tables (%s). If using a restricted role, "
+                "ensure migrations were run with owner credentials.",
+                exc.__class__.__name__,
+            )
+            return False, f"Table initialization warning: {exc.__class__.__name__}"
+
     async def check_connection(self) -> tuple[bool, str]:
         if not self.is_configured or self.engine is None:
             return False, self.last_error or "DATABASE_URL is not configured."

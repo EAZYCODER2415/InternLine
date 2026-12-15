@@ -20,6 +20,7 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     db_manager.configure(settings.database_url)
     if db_manager.is_configured:
+        await db_manager.ensure_tables()
         ok, msg = await db_manager.check_connection()
         if ok:
             logger.info("InternLine API started — %s", msg)
