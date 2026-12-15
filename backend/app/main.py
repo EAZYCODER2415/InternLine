@@ -49,9 +49,16 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    cors_origins = settings.cors_origin_list
+    cors_regex = settings.cors_origin_regex.strip() or None
+    if "*" in cors_origins:
+        cors_origins = []
+        cors_regex = ".*"
+
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
+        allow_origins=cors_origins,
+        allow_origin_regex=cors_regex,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -85,6 +92,7 @@ def create_app() -> FastAPI:
             status=overall,
             app_name=current.app_name,
             bot_username=current.clean_bot_username,
+            cors_origins=current.cors_origin_list,
             database=ServiceCheckStatus(ok=db_ok, message=db_msg),
             telegram_bot=ServiceCheckStatus(ok=bot_configured, message=bot_msg),
         )

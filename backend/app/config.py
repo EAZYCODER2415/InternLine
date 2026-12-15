@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,16 @@ class Settings(BaseSettings):
 
     cors_origins: str = Field(
         default="http://localhost:5173,http://127.0.0.1:5173",
-        alias="CORS_ORIGINS",
+        validation_alias=AliasChoices(
+            "CORS_ORIGINS",
+            "CORS_ORIGIN",
+            "ALLOWED_ORIGINS",
+            "FRONTEND_URL",
+        ),
+    )
+    cors_origin_regex: str = Field(
+        default="",
+        alias="CORS_ORIGIN_REGEX",
     )
 
     internal_event_secret: str = Field(
@@ -39,11 +48,12 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [
-            origin.strip().rstrip("/")
-            for origin in self.cors_origins.split(",")
-            if origin.strip()
-        ]
+        origins: list[str] = []
+        for raw in self.cors_origins.split(","):
+            cleaned = raw.strip().strip('"').strip("'").rstrip("/")
+            if cleaned:
+                origins.append(cleaned)
+        return origins
 
     @property
     def clean_bot_username(self) -> str:

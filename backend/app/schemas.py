@@ -15,6 +15,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     app_name: str
     bot_username: str
+    cors_origins: list[str] = Field(default_factory=list)
     database: ServiceCheckStatus
     telegram_bot: ServiceCheckStatus
 
