@@ -10,13 +10,16 @@ from app.config import get_settings
 from app.database import db_manager
 from app.routers import alumni, hotline, webhook
 from app.schemas import HealthResponse, ServiceCheckStatus
+from app.services.telegram_client import TelegramRelayClient
 from app.ws_manager import ws_manager
 
 logger = logging.getLogger("internline.api")
+_webhook_status: tuple[bool | None, str] = (None, "")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    global _webhook_status
     settings = get_settings()
     db_manager.configure(settings.database_url)
     if db_manager.is_configured:
@@ -33,9 +36,23 @@ async def lifespan(_app: FastAPI):
         )
 
     if not settings.telegram_bot_token.strip():
+        _webhook_status = (None, "")
         logger.warning(
             "TELEGRAM_BOT_TOKEN is not set — inbound/outbound Telegram relay is paused until configured."
         )
+    elif settings.webhook_base_url.strip():
+        tg_client = TelegramRelayClient(settings)
+        wh_ok, wh_msg = await tg_client.register_webhook(
+            base_url=settings.webhook_base_url,
+            secret_token=settings.telegram_webhook_secret,
+        )
+        _webhook_status = (wh_ok, wh_msg)
+        if wh_ok:
+            logger.info("Telegram webhook registered automatically — %s", wh_msg)
+        else:
+            logger.warning("Telegram webhook auto-registration warning — %s", wh_msg)
+    else:
+        _webhook_status = (None, "")
 
     yield
     await db_manager.dispose()
@@ -82,19 +99,27 @@ def create_app() -> FastAPI:
         current = get_settings()
         db_ok, db_msg = await db_manager.check_connection()
         bot_configured = bool(current.telegram_bot_token.strip())
-        bot_msg = (
-            f"Telegram Bot @{current.clean_bot_username} token configured."
-            if bot_configured
-            else "TELEGRAM_BOT_TOKEN is not set yet. Set it in Render env vars to relay live Telegram chats."
-        )
-        overall = "ok" if (db_ok and bot_configured) else "degraded"
+        wh_ok, wh_msg = _webhook_status
+        if not bot_configured:
+            bot_ok = False
+            bot_msg = "TELEGRAM_BOT_TOKEN is not set yet. Set it in Render env vars to relay live Telegram chats."
+        elif wh_ok is False:
+            bot_ok = False
+            bot_msg = wh_msg
+        elif wh_ok is True:
+            bot_ok = True
+            bot_msg = f"Telegram Bot @{current.clean_bot_username} connected ({wh_msg})."
+        else:
+            bot_ok = True
+            bot_msg = f"Telegram Bot @{current.clean_bot_username} token configured."
+        overall = "ok" if (db_ok and bot_ok) else "degraded"
         return HealthResponse(
             status=overall,
             app_name=current.app_name,
             bot_username=current.clean_bot_username,
             cors_origins=current.cors_origin_list,
             database=ServiceCheckStatus(ok=db_ok, message=db_msg),
-            telegram_bot=ServiceCheckStatus(ok=bot_configured, message=bot_msg),
+            telegram_bot=ServiceCheckStatus(ok=bot_ok, message=bot_msg),
         )
 
     @application.websocket("/ws/hotline")

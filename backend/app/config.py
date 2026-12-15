@@ -20,6 +20,10 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_webhook_secret: str = Field(default="", alias="TELEGRAM_WEBHOOK_SECRET")
+    webhook_base_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("WEBHOOK_BASE_URL", "RENDER_EXTERNAL_URL"),
+    )
     hr_admin_chat_id: str = Field(default="", alias="HR_ADMIN_CHAT_ID")
 
     cors_origins: str = Field(
