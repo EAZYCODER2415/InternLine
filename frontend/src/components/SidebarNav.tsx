@@ -9,6 +9,7 @@ interface SidebarNavProps {
   activePage: AppPage
   unreadChatCount: number
   onSelectPage: (page: AppPage) => void
+  onGoLanding: () => void
   onClose: () => void
 }
 
@@ -17,6 +18,7 @@ export function SidebarNav({
   activePage,
   unreadChatCount,
   onSelectPage,
+  onGoLanding,
   onClose,
 }: SidebarNavProps) {
   useEffect(() => {
@@ -61,12 +63,20 @@ export function SidebarNav({
             >
               IL
             </button>
-            <div>
-              <div className="text-sm font-semibold tracking-tight text-slate-900">
+            <button
+              type="button"
+              onClick={() => {
+                onGoLanding()
+                onClose()
+              }}
+              className="cursor-pointer text-left"
+              title="Back to Landing Page"
+            >
+              <div className="text-sm font-semibold tracking-tight text-slate-900 hover:text-[#5B2C83]">
                 {BRAND.appName}
               </div>
               <div className="font-mono text-[11px] text-slate-500">@{BRAND.botUsername}</div>
-            </div>
+            </button>
           </div>
 
           <button

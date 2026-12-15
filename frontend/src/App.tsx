@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { ChatPage } from './components/ChatPage'
 import { EmptyImportView } from './components/EmptyImportView'
@@ -12,6 +12,8 @@ import {
 import { HeaderBar } from './components/HeaderBar'
 import { ImportSummaryBanner } from './components/ImportSummaryBanner'
 import { KpiStrip } from './components/KpiStrip'
+import { LandingPage } from './components/LandingPage'
+import { OnboardingTour } from './components/OnboardingTour'
 import { ReplaceImportModal } from './components/ReplaceImportModal'
 import { RosterTable } from './components/RosterTable'
 import { SidebarNav, type AppPage } from './components/SidebarNav'
@@ -19,6 +21,12 @@ import { fetchHotlineTickets, syncCohortToBackend } from './services/hotlineApi'
 import type { CohortStatus, ImportSummary, InternRecord } from './types/cohort'
 import { downloadDeepLinksCsv } from './utils/exportCsv'
 import { parseRosterFile } from './utils/parser'
+import {
+  getCurrentRoute,
+  markOnboardingSeen,
+  navigateToUrl,
+  type AppRoutePage,
+} from './utils/router'
 import { createSampleCohort } from './utils/sampleData'
 import { loadPersistedCohort, savePersistedCohort } from './utils/storage'
 
@@ -48,21 +56,36 @@ const SIMULATED_SURVEY_DEFAULTS = [
 ]
 
 export function App() {
+  const initialRoute = useMemo(() => getCurrentRoute(), [])
   const initialPersisted = useMemo(() => loadPersistedCohort(), [])
 
-  // Navigation & Slide-in Sidebar state
-  const [activePage, setActivePage] = useState<AppPage>('dashboard')
+  // If landing directly on /dashboard?onboarding=1 with no roster loaded yet, seed sample cohort immediately
+  const initialCohort = useMemo(() => {
+    if (initialPersisted && initialPersisted.records.length > 0) {
+      return initialPersisted
+    }
+    if (initialRoute.page === 'dashboard' && initialRoute.startOnboarding) {
+      return createSampleCohort()
+    }
+    return null
+  }, [initialPersisted, initialRoute])
+
+  // Client-side routing (/, /dashboard, /chat) & slide-in sidebar state
+  const [routePage, setRoutePage] = useState<AppRoutePage>(initialRoute.page)
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(
+    initialRoute.page === 'dashboard' && initialRoute.startOnboarding,
+  )
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [unreadChatCount, setUnreadChatCount] = useState(0)
 
-  const [records, setRecords] = useState<InternRecord[]>(initialPersisted?.records ?? [])
+  const [records, setRecords] = useState<InternRecord[]>(initialCohort?.records ?? [])
   const [baselineRecords, setBaselineRecords] = useState<InternRecord[]>(
-    initialPersisted?.records ?? [],
+    initialCohort?.records ?? [],
   )
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(
-    initialPersisted?.summary ?? null,
+    initialCohort?.summary ?? null,
   )
-  const [showSummaryBanner, setShowSummaryBanner] = useState(Boolean(initialPersisted?.summary))
+  const [showSummaryBanner, setShowSummaryBanner] = useState(Boolean(initialCohort?.summary))
   const [parseError, setParseError] = useState<string | null>(null)
   const [isParsing, setIsParsing] = useState(false)
 
@@ -84,7 +107,7 @@ export function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
-  const showToast = (message: string) => {
+  const showToast = useCallback((message: string) => {
     setToastMessage(message)
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current)
@@ -92,9 +115,133 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null)
     }, 3000)
-  }
+  }, [])
 
   const hasCohort = records.length > 0 && importSummary !== null
+
+  const resetAllFilters = useCallback(() => {
+    setSearchQuery('')
+    setInstitutionFilter('All')
+    setStatusFilter('All')
+    setDepartmentFilter('All')
+    setSortConfig({ field: 'default', direction: 'asc' })
+    setCurrentPage(1)
+  }, [])
+
+  const applyImportedCohort = useCallback(
+    (nextRecords: InternRecord[], nextSummary: ImportSummary, quiet = false) => {
+      setRecords(nextRecords)
+      setBaselineRecords(nextRecords)
+      setImportSummary(nextSummary)
+      setShowSummaryBanner(true)
+      setParseError(null)
+      resetAllFilters()
+      setIsSimulating(false)
+      setHasSimulatedChanges(false)
+      setIsReplaceModalOpen(false)
+      if (!quiet) {
+        showToast(`Loaded ${nextRecords.length} valid contacts.`)
+      }
+
+      // Best-effort sync to Render backend when connected (never throws or blocks UI)
+      void (async () => {
+        const syncResult = await syncCohortToBackend(nextRecords)
+        if (syncResult.ok && !quiet) {
+          showToast(syncResult.message)
+        }
+      })()
+    },
+    [resetAllFilters, showToast],
+  )
+
+  const ensureSampleCohortForTour = useCallback(() => {
+    if (records.length === 0 || !importSummary) {
+      const sample = createSampleCohort()
+      applyImportedCohort(sample.records, sample.summary, true)
+    }
+  }, [records.length, importSummary, applyImportedCohort])
+
+  const goToLanding = useCallback(() => {
+    const next = navigateToUrl('/')
+    setRoutePage(next.page)
+    setIsOnboardingOpen(false)
+    setIsSidebarOpen(false)
+  }, [])
+
+  const goToDashboard = useCallback(
+    (startTour = false) => {
+      const targetUrl = startTour ? '/dashboard?onboarding=1' : '/dashboard'
+      const next = navigateToUrl(targetUrl)
+      setRoutePage(next.page)
+      setIsSidebarOpen(false)
+      if (startTour) {
+        ensureSampleCohortForTour()
+        setIsOnboardingOpen(true)
+      } else {
+        setIsOnboardingOpen(false)
+      }
+    },
+    [ensureSampleCohortForTour],
+  )
+
+  const goToChat = useCallback(() => {
+    const next = navigateToUrl('/chat')
+    setRoutePage(next.page)
+    setIsOnboardingOpen(false)
+    setIsSidebarOpen(false)
+  }, [])
+
+  const handleSelectSidebarPage = useCallback(
+    (page: AppPage) => {
+      if (page === 'chat') {
+        goToChat()
+      } else {
+        goToDashboard(false)
+      }
+    },
+    [goToChat, goToDashboard],
+  )
+
+  const handleRestartOnboarding = useCallback(() => {
+    ensureSampleCohortForTour()
+    navigateToUrl('/dashboard?onboarding=1', true)
+    setRoutePage('dashboard')
+    setIsOnboardingOpen(true)
+  }, [ensureSampleCohortForTour])
+
+  const handleCloseOnboarding = useCallback(
+    (completed: boolean) => {
+      markOnboardingSeen()
+      setIsOnboardingOpen(false)
+      navigateToUrl('/dashboard', true)
+      if (completed) {
+        showToast('Onboarding tour complete — you are ready to manage your cohort!')
+      }
+    },
+    [showToast],
+  )
+
+  const handleOpenChatFromTour = useCallback(() => {
+    markOnboardingSeen()
+    setIsOnboardingOpen(false)
+    goToChat()
+  }, [goToChat])
+
+  // Keep React view synced with browser Back / Forward buttons
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = getCurrentRoute()
+      setRoutePage(parsed.page)
+      if (parsed.page === 'dashboard' && parsed.startOnboarding) {
+        ensureSampleCohortForTour()
+        setIsOnboardingOpen(true)
+      } else {
+        setIsOnboardingOpen(false)
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [ensureSampleCohortForTour])
 
   // Best-effort unread badge fetch on initial boot (never crashes if backend is offline)
   useEffect(() => {
@@ -176,7 +323,7 @@ export function App() {
       setIsSimulating(false)
       showToast('Simulation complete — all contacts linked and surveyed.')
     }
-  }, [isSimulating, canSimulateMore])
+  }, [isSimulating, canSimulateMore, showToast])
 
   const availableDepartments = useMemo(() => {
     const depts = new Set<string>()
@@ -185,36 +332,6 @@ export function App() {
     }
     return Array.from(depts).sort((a, b) => a.localeCompare(b))
   }, [records])
-
-  const resetAllFilters = () => {
-    setSearchQuery('')
-    setInstitutionFilter('All')
-    setStatusFilter('All')
-    setDepartmentFilter('All')
-    setSortConfig({ field: 'default', direction: 'asc' })
-    setCurrentPage(1)
-  }
-
-  const applyImportedCohort = (nextRecords: InternRecord[], nextSummary: ImportSummary) => {
-    setRecords(nextRecords)
-    setBaselineRecords(nextRecords)
-    setImportSummary(nextSummary)
-    setShowSummaryBanner(true)
-    setParseError(null)
-    resetAllFilters()
-    setIsSimulating(false)
-    setHasSimulatedChanges(false)
-    setIsReplaceModalOpen(false)
-    showToast(`Loaded ${nextRecords.length} valid contacts.`)
-
-    // Best-effort sync to Render backend when connected (never throws or blocks UI)
-    void (async () => {
-      const syncResult = await syncCohortToBackend(nextRecords)
-      if (syncResult.ok) {
-        showToast(syncResult.message)
-      }
-    })()
-  }
 
   const handleImportFile = async (file: File) => {
     setIsParsing(true)
@@ -324,18 +441,31 @@ export function App() {
     )
   }
 
+  // Landing Page (/)
+  if (routePage === 'landing') {
+    return (
+      <LandingPage
+        onStartOnboarding={() => goToDashboard(true)}
+        onOpenDashboard={() => goToDashboard(false)}
+      />
+    )
+  }
+
+  const activeAppPage: AppPage = routePage === 'chat' ? 'chat' : 'dashboard'
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-slate-900">
       <SidebarNav
         isOpen={isSidebarOpen}
-        activePage={activePage}
+        activePage={activeAppPage}
         unreadChatCount={unreadChatCount}
-        onSelectPage={setActivePage}
+        onSelectPage={handleSelectSidebarPage}
+        onGoLanding={goToLanding}
         onClose={() => setIsSidebarOpen(false)}
       />
 
       <HeaderBar
-        activePage={activePage}
+        activePage={activeAppPage}
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         hasCohort={hasCohort}
@@ -346,10 +476,11 @@ export function App() {
           setParseError(null)
           setIsReplaceModalOpen(true)
         }}
+        onRestartOnboarding={handleRestartOnboarding}
         unreadChatCount={unreadChatCount}
       />
 
-      {activePage === 'chat' ? (
+      {activeAppPage === 'chat' ? (
         <ChatPage onUnreadCountChange={setUnreadChatCount} />
       ) : !hasCohort ? (
         <EmptyImportView
@@ -461,6 +592,16 @@ export function App() {
         errorMessage={parseError}
         isParsing={isParsing}
       />
+
+      {/* 3-Step Interactive Spotlight Onboarding Walkthrough */}
+      {activeAppPage === 'dashboard' && hasCohort && (
+        <OnboardingTour
+          isOpen={isOnboardingOpen}
+          onSkip={() => handleCloseOnboarding(false)}
+          onFinish={() => handleCloseOnboarding(true)}
+          onOpenChat={handleOpenChatFromTour}
+        />
+      )}
 
       {toastMessage && (
         <div

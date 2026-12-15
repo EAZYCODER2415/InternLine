@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import { describe, expect, it } from 'vitest'
 import { buildDeepLinksExportCsv, buildSampleTemplateCsv } from '../exportCsv'
 import { classifyInstitution, parseCsvText, parseSpreadsheetBuffer } from '../parser'
+import { parseRoute } from '../router'
 import { maskSingaporePhone, normalizeSingaporePhone } from '../phone'
 import { createSampleCohort } from '../sampleData'
 import { buildTelegramDeepLink, generateDeterministicToken } from '../token'
@@ -166,5 +167,21 @@ describe('CSV template & deep-links export', () => {
     const unmaskedCsv = buildDeepLinksExportCsv(firstTwo, true)
     expect(unmaskedCsv).toContain('Phone Number (+65)')
     expect(unmaskedCsv).toContain(firstTwo[0].phoneNormalized)
+  })
+})
+
+describe('Client-side URL routing & onboarding trigger', () => {
+  it('parses /, /dashboard, /dashboard?onboarding=1, and /chat accurately', () => {
+    expect(parseRoute('/', '')).toEqual({ page: 'landing', startOnboarding: false })
+    expect(parseRoute('/dashboard', '')).toEqual({ page: 'dashboard', startOnboarding: false })
+    expect(parseRoute('/dashboard/', '?onboarding=1')).toEqual({
+      page: 'dashboard',
+      startOnboarding: true,
+    })
+    expect(parseRoute('/chat', '')).toEqual({ page: 'chat', startOnboarding: false })
+    expect(parseRoute('/unknown', '?onboarding=1')).toEqual({
+      page: 'landing',
+      startOnboarding: false,
+    })
   })
 })

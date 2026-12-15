@@ -241,7 +241,7 @@ export function RosterTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] text-xs">
-                {records.map((record) => {
+                {records.map((record, index) => {
                   const statusStyle = STATUS_STYLES[record.status]
                   const isRowUnmasked = showRawPhones || Boolean(revealedIds[record.id])
                   const isCopied = copiedId === record.id
@@ -322,7 +322,10 @@ export function RosterTable({
 
                       {/* Full Readable Telegram Deep-Link + 1-click Copy */}
                       <td className="px-4 py-3 text-right align-middle whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-1 pl-2.5">
+                        <div
+                          data-tour={index === 0 ? 'first-row-deeplink' : undefined}
+                          className="inline-flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-1 pl-2.5"
+                        >
                           <span className="font-mono text-[11px] text-slate-700">
                             {record.deepLinkDisplay}
                           </span>

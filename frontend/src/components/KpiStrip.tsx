@@ -64,7 +64,10 @@ export function KpiStrip({
       </div>
 
       {/* 2. Linked on Telegram */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4">
+      <div
+        data-tour="kpi-linked-tg"
+        className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4"
+      >
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-slate-500">Linked on Telegram</span>
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#5B2C83]/10 text-[#5B2C83]">
@@ -106,6 +109,7 @@ export function KpiStrip({
       {/* 3. Notification / Hotline Requests */}
       <button
         type="button"
+        data-tour="kpi-hotline-requests"
         onClick={onFilterHotlineRequests}
         className={`cursor-pointer rounded-xl border p-4 text-left transition-all ${
           isHotlineActive
