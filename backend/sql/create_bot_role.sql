@@ -15,6 +15,6 @@ REVOKE CREATE ON SCHEMA public FROM telegram_bot_role;
 GRANT USAGE ON SCHEMA public TO telegram_bot_role;
 
 -- Strictly SELECT, INSERT, UPDATE on required Stage 2 tables (no DELETE or TRUNCATE)
-REVOKE ALL PRIVILEGES ON TABLE alumni, hotline_tickets, messages FROM telegram_bot_role;
-GRANT SELECT, INSERT, UPDATE ON TABLE alumni, hotline_tickets, messages TO telegram_bot_role;
+REVOKE ALL PRIVILEGES ON TABLE alumni, hotline_tickets, messages, messages2 FROM telegram_bot_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE alumni, hotline_tickets, messages, messages2 TO telegram_bot_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO telegram_bot_role;

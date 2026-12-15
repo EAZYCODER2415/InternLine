@@ -471,7 +471,7 @@ export function ChatPage({ onUnreadCountChange }: ChatPageProps) {
                 </p>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                   Telegram&apos;s Bot API prevents bots from starting conversations first. Chats
-                  appear here automatically once an alumni taps their invite link and messages{' '}
+                  appear here automatically in real time as soon as a user messages{' '}
                   <span className="font-mono text-[#5B2C83]">@{BRAND.botUsername}</span>.
                 </p>
               </div>

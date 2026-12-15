@@ -54,11 +54,55 @@ class HandshakeResult:
     alumni: Alumni | None = None
 
 
+async def _get_or_create_direct_telegram_user(
+    session: AsyncSession,
+    chat_id: int,
+    username: str | None = None,
+    display_name: str | None = None,
+) -> Alumni:
+    stmt = select(Alumni).where(Alumni.telegram_chat_id == chat_id)
+    existing = (await session.execute(stmt)).scalar_one_or_none()
+    clean_username = f"@{username.lstrip('@')}" if username else None
+
+    if existing is not None:
+        if clean_username and existing.telegram_username != clean_username:
+            existing.telegram_username = clean_username
+        return existing
+
+    resolved_name = (
+        (display_name or "").strip()
+        or (clean_username if clean_username else None)
+        or f"Telegram User {chat_id}"
+    )
+
+    now = utc_now()
+    direct_user = Alumni(
+        full_name=resolved_name[:160],
+        phone_normalized=f"tg:{chat_id}",
+        phone_masked="Telegram Direct",
+        institution="Telegram",
+        institution_detail=None,
+        department="Direct Chat",
+        cohort_year="Stage 2",
+        onboarding_token=f"tg_{chat_id}",
+        token_consumed_at=now,
+        telegram_chat_id=chat_id,
+        telegram_username=clean_username,
+        status="linked",
+        pdpa_consented_at=now,
+        opted_out=False,
+    )
+    session.add(direct_user)
+    await session.flush()
+    return direct_user
+
+
 async def handle_start_handshake(
     session: AsyncSession,
     token: str | None,
     chat_id: int,
     username: str | None,
+    display_name: str | None = None,
 ) -> HandshakeResult:
     clean_username = f"@{username.lstrip('@')}" if username else None
 
@@ -68,6 +112,8 @@ async def handle_start_handshake(
 
     if not token:
         if existing_alumni:
+            if clean_username and existing_alumni.telegram_username != clean_username:
+                existing_alumni.telegram_username = clean_username
             if existing_alumni.opted_out:
                 existing_alumni.opted_out = False
                 existing_alumni.pdpa_consented_at = utc_now()
@@ -76,25 +122,38 @@ async def handle_start_handshake(
                     ok=True,
                     message=(
                         f"Welcome back, {existing_alumni.full_name}! Your messaging preferences "
-                        "have been re-enabled. Tap Talk to HR or send /ask anytime."
+                        "have been re-enabled. Send any message here to chat with HR."
                     ),
                     alumni=existing_alumni,
                 )
+            await session.commit()
             return HandshakeResult(
                 ok=True,
                 message=(
-                    f"Hi {existing_alumni.full_name}! Your account is already linked. "
-                    "Tap Talk to HR or send /ask whenever you have a question for HR."
+                    f"Hi {existing_alumni.full_name}! You're connected to the HR Hotline. "
+                    "Send any message here and HR will reply directly in this chat."
                 ),
                 alumni=existing_alumni,
             )
 
+        # Stage 2 direct start: allow any Telegram user who initiates /start to open a chat
+        direct_user = await _get_or_create_direct_telegram_user(
+            session=session,
+            chat_id=chat_id,
+            username=username,
+            display_name=display_name,
+        )
+        await session.commit()
+        await session.refresh(direct_user)
         return HandshakeResult(
-            ok=False,
+            ok=True,
             message=(
-                "Please open this bot using the personal invite link sent by HR "
-                "so we can verify your alumni profile."
+                f"Hi {direct_user.full_name}, welcome to InternLine!\n\n"
+                "PDPA Privacy Notice: Messages sent here are used for HR hotline support. "
+                "Send /stop at any time to opt out.\n\n"
+                "Type any message below to start chatting with HR."
             ),
+            alumni=direct_user,
         )
 
     stmt = select(Alumni).where(Alumni.onboarding_token == token.strip())
@@ -159,25 +218,24 @@ async def record_intern_message(
     chat_id: int,
     body: str,
     telegram_message_id: int | None = None,
+    username: str | None = None,
+    display_name: str | None = None,
 ) -> InboundMessageResult:
     """
-    Handles an inbound Telegram message initiated by an ex-intern.
-    Telegram Bot API only allows replying after the user initiates interaction.
+    Handles an inbound Telegram message initiated by a user.
+    In Stage 2, any Telegram user who messages the bot first automatically opens a chat
+    so HR can reply in real time (even before Stage 1 roster linkage in Stage 3).
     """
     text = body.strip()
     if not text:
         return InboundMessageResult(ok=False, reply_text="Please send a text message for HR.")
 
-    stmt = select(Alumni).where(Alumni.telegram_chat_id == chat_id)
-    alumni = (await session.execute(stmt)).scalar_one_or_none()
-    if alumni is None:
-        return InboundMessageResult(
-            ok=False,
-            reply_text=(
-                "We couldn't find your linked alumni record yet. Please tap the personal "
-                "invite link from HR first so we can verify who you are."
-            ),
-        )
+    alumni = await _get_or_create_direct_telegram_user(
+        session=session,
+        chat_id=chat_id,
+        username=username,
+        display_name=display_name,
+    )
 
     if alumni.opted_out:
         return InboundMessageResult(

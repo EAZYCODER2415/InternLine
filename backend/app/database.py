@@ -138,6 +138,7 @@ class DatabaseManager:
                 await conn.execute(text("SELECT 1"))
                 has_tables = await conn.run_sync(
                     lambda sync_conn: inspect(sync_conn).has_table("alumni")
+                    and inspect(sync_conn).has_table("messages2")
                 )
             if not has_tables:
                 self.last_error = (

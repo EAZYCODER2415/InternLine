@@ -5,16 +5,16 @@ from typing import Any
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from app.config import Settings
-from app.services.hotline_service import (
-    handle_start_handshake,
-    handle_stop_opt_out,
-    record_intern_message,
-)
 from app.services.telegram_client import TelegramRelayClient
+from app.services.temp_chat_service import (
+    handle_temp_start,
+    handle_temp_stop,
+    record_temp_inbound_message,
+)
 
 logger = logging.getLogger("internline.bot")
 
@@ -50,20 +50,21 @@ def build_bot_handlers(
 ):
     telegram_client = TelegramRelayClient(settings)
 
-    async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    async def start_command(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
         if not update.effective_chat or not update.message:
             return
 
-        token = context.args[0].strip() if context.args else None
-        username = update.effective_user.username if update.effective_user else None
+        user = update.effective_user
+        username = user.username if user else None
+        display_name = user.full_name if user else None
 
         try:
             async with session_factory() as session:
-                result = await handle_start_handshake(
+                welcome = await handle_temp_start(
                     session=session,
-                    token=token,
                     chat_id=update.effective_chat.id,
                     username=username,
+                    display_name=display_name,
                 )
         except Exception as exc:
             logger.error("Database error during /start: %s", exc)
@@ -72,30 +73,24 @@ def build_bot_handlers(
             )
             return
 
-        await update.message.reply_text(
-            result.message,
-            reply_markup=_main_menu_keyboard() if result.ok else None,
-        )
-
-        if result.ok and result.alumni:
-            await _notify_api(
-                settings,
-                "alumni.updated",
-                {
-                    "id": result.alumni.id,
-                    "status": result.alumni.status,
-                    "telegram_username": result.alumni.telegram_username,
-                    "linked": True,
-                },
-            )
+        await update.message.reply_text(welcome, reply_markup=_main_menu_keyboard())
 
     async def stop_command(update: Update, _context: ContextTypes.DEFAULT_TYPE) -> None:
         if not update.effective_chat or not update.message:
             return
 
+        user = update.effective_user
+        username = user.username if user else None
+        display_name = user.full_name if user else None
+
         try:
             async with session_factory() as session:
-                found, alumni = await handle_stop_opt_out(session, update.effective_chat.id)
+                await handle_temp_stop(
+                    session=session,
+                    chat_id=update.effective_chat.id,
+                    username=username,
+                    display_name=display_name,
+                )
         except Exception as exc:
             logger.error("Database error during /stop: %s", exc)
             await update.message.reply_text(
@@ -103,19 +98,10 @@ def build_bot_handlers(
             )
             return
 
-        if found:
-            await update.message.reply_text(
-                f"You have opted out of {settings.app_name} messages per Singapore PDPA preferences. "
-                "Send /start anytime if you wish to re-enable messages."
-            )
-            if alumni:
-                await _notify_api(
-                    settings,
-                    "alumni.updated",
-                    {"id": alumni.id, "opted_out": True},
-                )
-        else:
-            await update.message.reply_text("No linked alumni profile was found for this account.")
+        await update.message.reply_text(
+            f"You have opted out of {settings.app_name} messages per Singapore PDPA preferences. "
+            "Send /start anytime if you wish to re-enable messages."
+        )
 
     async def ask_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not update.effective_chat or not update.message:
@@ -142,7 +128,7 @@ def build_bot_handlers(
         if not query:
             return
         await query.answer()
-        if query.data == "hotline:start" and isinstance(query.message, Message):
+        if query.data == "hotline:start" and query.message:
             await query.message.reply_text(
                 "HR Hotline is active — type your message below and our HR team will reply here."
             )
@@ -177,13 +163,19 @@ async def _handle_hotline_text(
     assert update.effective_chat is not None
     assert update.message is not None
 
+    user = update.effective_user
+    username = user.username if user else None
+    display_name = user.full_name if user else None
+
     try:
         async with session_factory() as session:
-            inbound = await record_intern_message(
+            inbound = await record_temp_inbound_message(
                 session=session,
                 chat_id=update.effective_chat.id,
                 body=text,
                 telegram_message_id=update.message.message_id,
+                username=username,
+                display_name=display_name,
             )
     except Exception as exc:
         logger.error("Database error recording hotline message: %s", exc)
@@ -207,6 +199,5 @@ async def _handle_hotline_text(
             },
         )
         await telegram_client.mirror_to_hr_admin_group(
-            f"[HR Hotline] {inbound.ticket.alumni_name} ({inbound.ticket.phone_masked}):\n"
-            f"{inbound.message.body}"
+            f"[HR Hotline] {inbound.ticket.alumni_name}:\n{inbound.message.body}"
         )
