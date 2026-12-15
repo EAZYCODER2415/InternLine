@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+import logging
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import HTTPException
-from sqlalchemy import text
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -13,6 +15,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+
+logger = logging.getLogger("internline.db")
 
 
 class Base(DeclarativeBase):
@@ -108,9 +112,19 @@ class DatabaseManager:
         try:
             async with self.engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
+                has_tables = await conn.run_sync(
+                    lambda sync_conn: inspect(sync_conn).has_table("alumni")
+                )
+            if not has_tables:
+                self.last_error = (
+                    "Connected to database, but tables are not created yet. "
+                    "Run 'alembic upgrade head' before starting the server."
+                )
+                return False, self.last_error
             self.last_error = None
             return True, "Connected to database."
         except Exception as exc:
+            logger.exception("Database health check failed")
             self.last_error = f"Database unreachable: {exc.__class__.__name__}"
             return False, self.last_error
 
@@ -137,7 +151,14 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
             yield session
     except HTTPException:
         raise
+    except ProgrammingError as exc:
+        logger.exception("Database schema error (likely missing Alembic migrations)")
+        raise HTTPException(
+            status_code=503,
+            detail="Database tables are missing. Run 'alembic upgrade head' against Neon PostgreSQL.",
+        ) from exc
     except Exception as exc:
+        logger.exception("Database session error")
         raise HTTPException(
             status_code=503,
             detail=f"Database connection error ({exc.__class__.__name__}). Please verify Neon PostgreSQL availability.",

@@ -60,6 +60,15 @@ def create_app() -> FastAPI:
     application.include_router(hotline.router)
     application.include_router(webhook.router)
 
+    @application.api_route("/", methods=["GET", "HEAD"], tags=["system"])
+    async def root() -> dict[str, str]:
+        current = get_settings()
+        return {
+            "service": f"{current.app_name} API",
+            "status": "running",
+            "health": "/api/health",
+        }
+
     @application.get("/api/health", response_model=HealthResponse, tags=["system"])
     async def health_check() -> HealthResponse:
         current = get_settings()

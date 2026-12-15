@@ -38,6 +38,11 @@ def test_graceful_degraded_status_without_database(monkeypatch):
 
     app = create_app()
     with TestClient(app) as client:
+        root_res = client.get("/")
+        assert root_res.status_code == 200
+        assert root_res.json()["status"] == "running"
+        assert client.head("/").status_code == 200
+
         res = client.get("/api/health")
         assert res.status_code == 200
         data = res.json()
