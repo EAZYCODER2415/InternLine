@@ -410,7 +410,7 @@ export function createSampleCohort(): ParsedCohortResult {
     records,
     summary: {
       sourceType: 'sample',
-      fileName: 'InternBridge_25_Intern_Sample_Cohort.xlsx',
+      fileName: 'InternLine_25_Intern_Sample_Cohort.xlsx',
       importedAt: new Date().toISOString(),
       totalRows: records.length,
       validCount: records.length,

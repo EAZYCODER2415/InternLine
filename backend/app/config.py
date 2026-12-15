@@ -10,10 +10,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = Field(default="InternBridge", alias="APP_NAME")
+    app_name: str = Field(default="InternLine", alias="APP_NAME")
     app_env: str = Field(default="production", alias="APP_ENV")
-    bot_username: str = Field(default="internbridge_bot", alias="BOT_USERNAME")
-    token_prefix: str = Field(default="ib_", alias="TOKEN_PREFIX")
+    bot_username: str = Field(default="internline_bot", alias="BOT_USERNAME")
+    token_prefix: str = Field(default="il_", alias="TOKEN_PREFIX")
 
     database_url: str = Field(default="", alias="DATABASE_URL")
     bot_database_url: str = Field(default="", alias="BOT_DATABASE_URL")
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
 
     @property
     def clean_bot_username(self) -> str:
-        return self.bot_username.strip().lstrip("@") or "internbridge_bot"
+        return self.bot_username.strip().lstrip("@") or "internline_bot"
 
     @property
     def effective_bot_database_url(self) -> str:

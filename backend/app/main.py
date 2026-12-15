@@ -12,7 +12,7 @@ from app.routers import alumni, hotline, webhook
 from app.schemas import HealthResponse, ServiceCheckStatus
 from app.ws_manager import ws_manager
 
-logger = logging.getLogger("internbridge.api")
+logger = logging.getLogger("internline.api")
 
 
 @asynccontextmanager
@@ -22,12 +22,12 @@ async def lifespan(_app: FastAPI):
     if db_manager.is_configured:
         ok, msg = await db_manager.check_connection()
         if ok:
-            logger.info("InternBridge API started — %s", msg)
+            logger.info("InternLine API started — %s", msg)
         else:
-            logger.warning("InternBridge API started in degraded mode — %s", msg)
+            logger.warning("InternLine API started in degraded mode — %s", msg)
     else:
         logger.warning(
-            "InternBridge API started without DATABASE_URL configured. "
+            "InternLine API started without DATABASE_URL configured. "
             "Health endpoint will report degraded status until Neon PostgreSQL is configured."
         )
 
@@ -87,7 +87,7 @@ def create_app() -> FastAPI:
                 {
                     "type": "system.connected",
                     "payload": {
-                        "message": "Connected to InternBridge live hotline stream.",
+                        "message": "Connected to InternLine live hotline stream.",
                         "database_configured": db_manager.is_configured,
                     },
                 }

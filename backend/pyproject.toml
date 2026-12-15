@@ -1,7 +1,7 @@
 [project]
-name = "intern-bridge-backend"
+name = "intern-line-backend"
 version = "0.2.0"
-description = "InternBridge Stage 2 FastAPI backend, WebSocket hotline hub, and Telegram Bot runtime"
+description = "InternLine Stage 2 FastAPI backend, WebSocket hotline hub, and Telegram Bot runtime"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",

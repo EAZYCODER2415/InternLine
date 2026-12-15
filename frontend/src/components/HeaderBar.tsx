@@ -66,7 +66,7 @@ export function HeaderBar({
     <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#FFFFFF]/95 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          {/* Interactive "IB" icon opens/hides the slide-in sidebar */}
+          {/* Interactive "IL" icon opens/hides the slide-in sidebar */}
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -75,7 +75,7 @@ export function HeaderBar({
             title="Open navigation menu"
             className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-[#5B2C83] text-sm font-semibold tracking-tight text-white shadow-xs transition-all hover:bg-[#6D28D9] focus:ring-2 focus:ring-[#5B2C83]/35 focus:ring-offset-1 focus:outline-none active:scale-95"
           >
-            IB
+            IL
             {unreadChatCount > 0 && activePage !== 'chat' && (
               <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[#DC2626] ring-2 ring-white" />
             )}

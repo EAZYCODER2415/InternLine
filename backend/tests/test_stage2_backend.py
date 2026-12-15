@@ -24,10 +24,10 @@ def test_phone_and_deterministic_token():
     assert norm == "+65 9123 4567"
     assert masked == "+65 9*** 4567"
 
-    tok1 = generate_deterministic_token(norm, "ib_")
-    tok2 = generate_deterministic_token(norm, "ib_")
+    tok1 = generate_deterministic_token(norm, "il_")
+    tok2 = generate_deterministic_token(norm, "il_")
     assert tok1 == tok2
-    assert tok1.startswith("ib_")
+    assert tok1.startswith("il_")
     assert len(tok1) == 11
 
 

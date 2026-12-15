@@ -61,12 +61,12 @@ def _imul32(a: int, b: int) -> int:
     return ((a & 0xFFFFFFFF) * (b & 0xFFFFFFFF)) & 0xFFFFFFFF
 
 
-def generate_deterministic_token(normalized_phone: str, prefix: str = "ib_") -> str:
+def generate_deterministic_token(normalized_phone: str, prefix: str = "il_") -> str:
     """
     Matches the Stage 1 frontend deterministic token generator bit-for-bit so
     client-imported and server-synced records always share identical onboarding tokens.
     """
-    text = f"internbridge::v1::{normalized_phone.strip()}"
+    text = f"internline::v1::{normalized_phone.strip()}"
     h1 = 0x811C9DC5
     h2 = 0x01000193
 
@@ -91,6 +91,6 @@ def generate_deterministic_token(normalized_phone: str, prefix: str = "ib_") -> 
 
 
 def build_deep_link(token: str, bot_username: str) -> tuple[str, str]:
-    clean = bot_username.strip().lstrip("@") or "internbridge_bot"
+    clean = bot_username.strip().lstrip("@") or "internline_bot"
     display = f"t.me/{clean}?start={token}"
     return display, f"https://{display}"

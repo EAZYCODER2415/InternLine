@@ -1,14 +1,14 @@
-# AGENTS.md — InternBridge
+# AGENTS.md — InternLine
 
-Guidance for AI coding agents working in the **InternBridge** (`intern-bridge`) repository.
+Guidance for AI coding agents working in the **InternLine** (`intern-line`) repository.
 
 ## 1. Project Overview
 
-- **Repository / Project Name:** `intern-bridge` (`InternBridge`)
-- **Brand & Working Pilot Title:** InternBridge
+- **Repository / Project Name:** `intern-line` (`InternLine`)
+- **Brand & Working Pilot Title:** InternLine
 - **Mission:** Bridge 600+ former JC, Polytechnic, and ITE interns from HR phone-number rosters (`+65`) into an active, verified Telegram alumni community via a hybrid outreach pipeline, conversational questionnaire, two-way HR hotline, and controlled group onboarding.
 - **Core Constraint:** HR's source roster contains Singapore mobile numbers (`+65`) without Telegram usernames or `chat_id`s, and the Telegram Bot API forbids bots from initiating DMs to users who have not first interacted with the bot.
-- **Fork-Friendly Architecture Rule:** Use **InternBridge** (`intern-bridge`) as the default brand across the repository, UI, and documentation so anyone can fork and adopt it cleanly. Keep organization-specific copy, bot handles (e.g. `@internbridge_bot`), department lists, colors, and group identifiers isolated in configuration/environment variables and theme tokens so downstream forks can white-label the system without touching core logic.
+- **Fork-Friendly Architecture Rule:** Use **InternLine** (`intern-line`) as the default brand across the repository, UI, and documentation so anyone can fork and adopt it cleanly. Keep organization-specific copy, bot handles (e.g. `@internline_bot`), department lists, colors, and group identifiers isolated in configuration/environment variables and theme tokens so downstream forks can white-label the system without touching core logic.
 
 ## 2. Target Users & Core Flows
 
@@ -35,7 +35,7 @@ Guidance for AI coding agents working in the **InternBridge** (`intern-bridge`) 
 
 - `frontend/` — React 19 + Vite + TypeScript + Tailwind CSS v4 HR Admin Dashboard & Telegram-Style Hotline Chat (`xlsx`, `papaparse`, `lucide-react`, `vitest`).
   - Brand & API config: `frontend/src/config/brand.ts` and `frontend/.env.example` (`VITE_APP_NAME`, `VITE_BOT_USERNAME`, `VITE_TOKEN_PREFIX`, `VITE_API_BASE_URL`).
-  - Navigation & Chat UI: `SidebarNav.tsx` (slide-in drawer toggled by the `IB` icon: `Dashboard`, `Chat`, plus `Settings` / `Login / Signup` placeholders), `ChatPage.tsx` (Telegram-style two-way chat for user-initiated conversations only, with graceful offline/degraded status banners).
+  - Navigation & Chat UI: `SidebarNav.tsx` (slide-in drawer toggled by the `IL` icon: `Dashboard`, `Chat`, plus `Settings` / `Login / Signup` placeholders), `ChatPage.tsx` (Telegram-style two-way chat for user-initiated conversations only, with graceful offline/degraded status banners).
   - Commands:
     - Install: `npm --prefix frontend install`
     - Dev server: `npm --prefix frontend run dev`
@@ -87,7 +87,7 @@ Follow a clean, utilitarian enterprise SaaS aesthetic inspired by Linear and mod
   - Canvas background: `#F8FAFC` (Cool Slate Off-White)
   - Elevated surfaces / cards: `#FFFFFF` (Pure White)
   - Borders / dividers (`1px`): `#E2E8F0`
-  - Brand primary: `#5B2C83` / `#6D28D9` (InternBridge Purple/Violet — configurable via theme tokens)
+  - Brand primary: `#5B2C83` / `#6D28D9` (InternLine Purple/Violet — configurable via theme tokens)
   - Urgent escalation accent: `#DC2626` (Alert Red)
   - Semantic status pills:
     - `#10B981` (Emerald) — `Linked & Surveyed`

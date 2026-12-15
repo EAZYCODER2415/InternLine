@@ -92,7 +92,7 @@ async def telegram_webhook(
         if found:
             await telegram_client.send_message(
                 chat_id,
-                "You have opted out of InternBridge messages per PDPA preferences. "
+                f"You have opted out of {settings.app_name} messages per PDPA preferences. "
                 "Send /start anytime if you'd like to rejoin.",
             )
             if alumni:

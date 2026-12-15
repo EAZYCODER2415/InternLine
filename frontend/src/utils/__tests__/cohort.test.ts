@@ -43,20 +43,20 @@ describe('Singapore phone normalization and masking', () => {
 
 describe('Deterministic token and deep-link generation', () => {
   it('generates identical tokens for the same normalized phone and distinct tokens for different phones', () => {
-    const tokenA1 = generateDeterministicToken('+65 9123 4567', 'ib_')
-    const tokenA2 = generateDeterministicToken('+65 9123 4567', 'ib_')
-    const tokenB = generateDeterministicToken('+65 9123 4568', 'ib_')
+    const tokenA1 = generateDeterministicToken('+65 9123 4567', 'il_')
+    const tokenA2 = generateDeterministicToken('+65 9123 4567', 'il_')
+    const tokenB = generateDeterministicToken('+65 9123 4568', 'il_')
 
     expect(tokenA1).toBe(tokenA2)
-    expect(tokenA1).toMatch(/^ib_[a-z0-9]{8}$/)
+    expect(tokenA1).toMatch(/^il_[a-z0-9]{8}$/)
     expect(tokenA1).not.toBe(tokenB)
   })
 
   it('builds Telegram deep-links cleanly', () => {
-    const link = buildTelegramDeepLink('ib_abc12345', '@internbridge_bot')
+    const link = buildTelegramDeepLink('il_abc12345', '@internline_bot')
     expect(link).toEqual({
-      display: 't.me/internbridge_bot?start=ib_abc12345',
-      url: 'https://t.me/internbridge_bot?start=ib_abc12345',
+      display: 't.me/internline_bot?start=il_abc12345',
+      url: 'https://t.me/internline_bot?start=il_abc12345',
     })
   })
 })

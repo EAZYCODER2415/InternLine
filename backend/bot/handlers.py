@@ -16,7 +16,7 @@ from app.services.hotline_service import (
 )
 from app.services.telegram_client import TelegramRelayClient
 
-logger = logging.getLogger("internbridge.bot")
+logger = logging.getLogger("internline.bot")
 
 
 def _main_menu_keyboard() -> InlineKeyboardMarkup:

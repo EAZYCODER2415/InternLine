@@ -68,7 +68,7 @@ function triggerCsvDownload(csvContent: string, fileName: string): void {
 }
 
 export function downloadSampleCsvTemplate(): void {
-  triggerCsvDownload(buildSampleTemplateCsv(), 'internbridge_roster_template.csv')
+  triggerCsvDownload(buildSampleTemplateCsv(), 'internline_roster_template.csv')
 }
 
 export function downloadDeepLinksCsv(
@@ -78,6 +78,6 @@ export function downloadDeepLinksCsv(
   const dateStamp = new Date().toISOString().slice(0, 10)
   triggerCsvDownload(
     buildDeepLinksExportCsv(records, includeUnmaskedPhones),
-    `internbridge_deeplinks_${dateStamp}.csv`,
+    `internline_deeplinks_${dateStamp}.csv`,
   )
 }

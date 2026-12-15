@@ -8,7 +8,7 @@ export function generateDeterministicToken(
   normalizedPhone: string,
   prefix: string = BRAND.tokenPrefix,
 ): string {
-  const input = `internbridge::v1::${normalizedPhone.trim()}`
+  const input = `internline::v1::${normalizedPhone.trim()}`
 
   // Two independent 32-bit FNV-1a passes with avalanche mixing for 64-bit dispersion
   let h1 = 0x811c9dc5

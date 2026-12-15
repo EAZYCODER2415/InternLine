@@ -59,7 +59,7 @@ export function SidebarNav({
               className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-[#5B2C83] text-sm font-semibold tracking-tight text-white shadow-xs transition-colors hover:bg-[#6D28D9]"
               aria-label="Hide sidebar"
             >
-              IB
+              IL
             </button>
             <div>
               <div className="text-sm font-semibold tracking-tight text-slate-900">

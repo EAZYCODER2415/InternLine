@@ -1,4 +1,4 @@
--- Least-Privilege PostgreSQL Role for InternBridge Telegram Bot Runtime
+-- Least-Privilege PostgreSQL Role for InternLine Telegram Bot Runtime
 -- Run this once as your Neon/PostgreSQL database owner after applying Alembic migrations.
 -- Replaces 'CHANGE_ME_STRONG_PASSWORD' with a strong generated password before executing.
 
